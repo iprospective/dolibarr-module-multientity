@@ -48,6 +48,14 @@ MultientityActiveByDefault = A new entity is enabled by default
 MultientityVisibleByDefault = A new entity is visible by default
 MultientityHideLoginCombobox = Hide the entity combo on the login page
 MultientityTemplateEntity = Entity whose setup is copied to a new entity
+MultientityRememberLastEntity = Remember the last entity used (cookie) and preselect it at login
+MultientityNoTitleSuffix = Do not add the label of the current entity to the title of the pages
+MultientityForceEntity = Entity preselected at login
+MultientityForceEntityHelp = Preselected in the login combo. Without combo, users who can access several entities arrive in this one when they can.
+MultientityLoginModeHelp = The entity combo is hidden: users must log in with the authentication mode of the module, set in conf.php with <b>$dolibarr_main_authentication = 'multientity,dolibarr';</b>. They then arrive in their own entity.
+ErrorDropDownListOfEntitiesMustBeHidden = The authentication mode multientity requires the option "Hide the entity combo on the login page" of the module.
+MultientitySwitchEntity = Switch to another entity
+MultientitySwitchRefused = You can't switch to this entity
 MultientitySharingFamily = Shared data
 MultientityDependsOn = Requires
 MultientityModuleNotEnabled = module not enabled

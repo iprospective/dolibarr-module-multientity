@@ -9,4 +9,6 @@ First version of the base of the module (line v18+: Dolibarr 18 and later, PHP 7
 - NEW Sharing of data between entities: 34 families (third parties, products, stocks, invoices, projects...), numbering groups shared both ways, dictionaries (current entity, master entity, or both). An element that is not listed is never shared.
 - NEW Setup page: global switch, families with their dependencies, numbering groups, dictionaries, transverse mode, defaults of a new entity.
 - NEW View `llx_entity` created when missing, for the core queries that join this table.
+- NEW Login: entity combo on the login and password forgotten pages (active and visible entities, forced or last entity preselected), login mode without combo (`$dolibarr_main_authentication = 'multientity,dolibarr'`, password checked by the core), last entity remembered in a cookie.
+- NEW Switch of entity during the session: globe in the top right menu when several entities are accessible, core page `multicompany_page.php`, links `?action=switchentity&entity=N&token=...` (token required), entity label in the page title.
 - Requires the core patch `isMultiEntity()` (Dolibarr PR from branch 18.0).

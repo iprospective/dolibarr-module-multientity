@@ -85,6 +85,8 @@ $switches = array(
 	'MULTIENTITY_ACTIVE_BY_DEFAULT' => 'MultientityActiveByDefault',
 	'MULTIENTITY_VISIBLE_BY_DEFAULT' => 'MultientityVisibleByDefault',
 	'MULTIENTITY_HIDE_LOGIN_COMBOBOX' => 'MultientityHideLoginCombobox',
+	'MULTIENTITY_REMEMBER_LAST_ENTITY' => 'MultientityRememberLastEntity',
+	'MULTIENTITY_NO_TITLE_SUFFIX' => 'MultientityNoTitleSuffix',
 );
 $dictmodes = array(MultientitySharing::DICT_MODE_OWN, MultientitySharing::DICT_MODE_MASTER, MultientitySharing::DICT_MODE_OWN_MASTER);
 
@@ -139,6 +141,15 @@ if ($action == 'update') {
 		if (dolibarr_set_const($db, 'MULTIENTITY_DICT_'.strtoupper($code).'_MODE', $mode, 'chaine', 0, '', 0) < 0) {
 			$error++;
 		}
+	}
+	$forced = GETPOSTINT('MULTIENTITY_FORCE_ENTITY');
+	if ($forced > 0) {
+		$res = dolibarr_set_const($db, 'MULTIENTITY_FORCE_ENTITY', (string) $forced, 'chaine', 0, '', 0);
+	} else {
+		$res = dolibarr_del_const($db, 'MULTIENTITY_FORCE_ENTITY', 0);
+	}
+	if ($res < 0) {
+		$error++;
 	}
 	$template = GETPOSTINT('MULTIENTITY_TEMPLATE_ENTITY');
 	if ($template > 0 && dolibarr_set_const($db, 'MULTIENTITY_TEMPLATE_ENTITY', (string) $template, 'chaine', 0, '', 0) < 0) {
@@ -195,8 +206,14 @@ foreach ($switches as $constname => $label) {
 $mcobject = new ActionsMultientity($db);
 print '<tr class="oddeven"><td>'.$langs->trans("MultientityTemplateEntity").'</td>';
 print '<td class="center">'.$mcobject->select_entities(getDolGlobalInt('MULTIENTITY_TEMPLATE_ENTITY', 1), 'MULTIENTITY_TEMPLATE_ENTITY').'</td></tr>';
+print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans("MultientityForceEntity"), $langs->trans("MultientityForceEntityHelp")).'</td>';
+print '<td class="center">'.$mcobject->select_entities(getDolGlobalInt('MULTIENTITY_FORCE_ENTITY'), 'MULTIENTITY_FORCE_ENTITY', '', false, false, true).'</td></tr>';
 print '</table>';
-print '</div><br>';
+print '</div>';
+if (getDolGlobalInt('MULTIENTITY_HIDE_LOGIN_COMBOBOX')) {
+	print info_admin($langs->trans('MultientityLoginModeHelp'), 0, 0, '1');
+}
+print '<br>';
 
 // Sharing families
 print '<div class="div-table-responsive-no-min">';
