@@ -248,6 +248,14 @@ class MultientityEntity extends CommonObject
 			$this->db->rollback();
 			return -3;
 		}
+		// Permissions of this module in the new entity
+		dol_include_once('/multientity/core/modules/modMultientity.class.php');
+		$module = new modMultientity($this->db);
+		if ($module->insert_permissions(0, $id) < 0) {
+			$this->error = $module->error;
+			$this->db->rollback();
+			return -4;
+		}
 		$this->db->commit();
 
 		return $id;

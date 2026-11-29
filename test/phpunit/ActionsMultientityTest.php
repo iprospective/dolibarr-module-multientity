@@ -152,6 +152,7 @@ class ActionsMultientityTest extends PHPUnit\Framework\TestCase
 		$conf->global->MULTIENTITY_SHARINGS_ENABLED = '1';
 		$conf->global->MULTIENTITY_THIRDPARTY_SHARING_ENABLED = '1';
 		$conf->global->MULTICOMPANY_PRODUCT_SHARING_ENABLED = '0';
+		$conf->global->MULTICOMPANY_TRANSVERSE_MODE = '0';
 		$conf->entity = (int) $b->id;
 
 		$this->assertSame(1, $b->setSharing($user, 'thirdparty', array(1, (int) $c->id, (int) $b->id)));
@@ -165,6 +166,9 @@ class ActionsMultientityTest extends PHPUnit\Framework\TestCase
 		$this->assertSame((string) $b->id, getEntity('product'), 'Family disabled');
 		$this->assertSame((string) $b->id, getEntity('foo'), 'Unknown element');
 		$this->assertSame('0,'.$b->id, getEntity('user'));
+		$conf->global->MULTICOMPANY_TRANSVERSE_MODE = '1';
+		$this->assertSame('0,1', getEntity('user'), 'Transverse mode: users of the master entity');
+		$conf->global->MULTICOMPANY_TRANSVERSE_MODE = '0';
 
 		// A disabled entity disappears without changing the sharing rows
 		$c->active = 0;
