@@ -1,0 +1,130 @@
+# Copyright (C) 2026 iProspective <contact@iprospective.fr>
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+
+#
+# Generic
+#
+ModuleMultientityName = Multi-entity
+ModuleMultientityDesc = Several companies (entities) on one Dolibarr installation
+Module437829Name = Multi-entity
+Module437829Desc = Several companies (entities) on one Dolibarr installation
+MultientityDescription = Several companies (entities) on one Dolibarr installation
+MultientityDescriptionLong = Manage several companies (entities) on one Dolibarr installation: entities, entity switch, users and rights per entity, sharing of data between entities.
+MultientitySetup = Multi-entity setup
+Settings = Settings
+
+#
+# Entities
+#
+MultientityEntity = Entity
+MultientityEntities = Entities
+MultientityNewEntity = New entity
+MultientityMasterEntity = Master entity
+MultientityCurrentEntity = Current entity
+MultientityVisible = Visible
+MultientityReferent = Referent entity
+MultientityReferentHelp = The entity inherits the codification settings (customer codes, product codes...) of its referent entity for the shared data.
+AllEntities = All entities
+MultientityEntityCreatedActivateModules = Entity created. Switch to this entity to enable its modules.
+MultientityConfirmDelete = Delete entity <b>%s</b>? Its sharings and its setup are deleted. Its data (third parties, invoices...) are not deleted by this action.
+MultientityTypeLabelToConfirm = Type the label of the entity to confirm
+ErrorEntityLabelAlreadyExist = An entity with this label already exists
+ErrorMasterEntityCantBeDisabled = The master entity (1) can't be disabled or hidden
+ErrorEntityCantBeDeleted = The master entity and the current entity can't be deleted
+ErrorEntityMustBeDisabledBeforeDeletion = Disable the entity before deleting it
+ErrorMultientityCoreNotPatched = This Dolibarr core does not provide isMultiEntity(): the multi-entity core patch is required to enable this module.
+
+#
+# Setup
+#
+MultientitySharingsEnabled = Enable the sharing of data between entities
+MultientityTransverseMode = Transverse mode (users shared by all entities, rights given by groups per entity)
+MultientityTransverseModeMismatch = The transverse mode differs from $multicompany_transverse_mode of conf.php, used by the upgrade of Dolibarr. Align both values.
+MultientityActiveByDefault = A new entity is enabled by default
+MultientityVisibleByDefault = A new entity is visible by default
+MultientityHideLoginCombobox = Hide the entity combo on the login page
+MultientityTemplateEntity = Entity whose setup is copied to a new entity
+MultientitySharingFamily = Shared data
+MultientityDependsOn = Requires
+MultientityModuleNotEnabled = module not enabled
+MultientityNumberingGroup = Shared numbering
+MultientityDictionaryMode = Values used
+MultientityDictMode_own = Values of the current entity
+MultientityDictMode_master = Values of the master entity
+MultientityDictMode_own_master = Values of the current and master entities
+
+#
+# Sharings
+#
+MultientitySharings = Sharings
+MultientityEntitiesVisibleHere = Entities whose data are visible from this entity
+MultientitySharingsDisabled = The sharing of data is disabled in the setup of the module.
+MultientityNoFamilyEnabled = No shared data is enabled in the setup of the module.
+
+MultientityFamily_thirdparty = Third parties and contacts
+MultientityFamily_product = Products and services
+MultientityFamily_productprice = Product selling prices
+MultientityFamily_productsupplierprice = Product purchase prices
+MultientityFamily_stock = Warehouses and stocks
+MultientityFamily_category = Tags/categories
+MultientityFamily_agenda = Agenda events
+MultientityFamily_bankaccount = Bank accounts
+MultientityFamily_expensereport = Expense reports
+MultientityFamily_holiday = Leave requests
+MultientityFamily_project = Projects and tasks
+MultientityFamily_member = Members
+MultientityFamily_member_type = Member types
+MultientityFamily_proposal = Commercial proposals
+MultientityFamily_order = Sales orders
+MultientityFamily_invoice = Customer invoices
+MultientityFamily_supplier_proposal = Price requests
+MultientityFamily_supplier_order = Purchase orders
+MultientityFamily_supplier_invoice = Vendor invoices
+MultientityFamily_intervention = Interventions
+MultientityFamily_contract = Contracts
+MultientityFamily_shipping = Shipments and receptions
+MultientityFamily_ticket = Tickets
+MultientityFamily_knowledgemanagement = Knowledge base
+MultientityFamily_mrp = Manufacturing (MO, BOM, workstations)
+MultientityFamily_donation = Donations
+MultientityFamily_resource = Resources
+MultientityFamily_website = Websites
+MultientityFamily_mailing = Emailings
+MultientityFamily_multicurrency = Multicurrency rates
+MultientityFamily_salary = Salaries
+MultientityFamily_tax = Taxes and social contributions
+MultientityFamily_loan = Loans
+MultientityFamily_payment_various = Miscellaneous payments
+
+MultientityNumbering_invoicenumber = Invoice numbering
+MultientityNumbering_proposalnumber = Proposal numbering
+MultientityNumbering_ordernumber = Order numbering
+MultientityNumbering_projectnumber = Project numbering
+MultientityNumbering_ticketnumber = Ticket numbering
+MultientityNumbering_membernumber = Member numbering
+
+#
+# Permissions
+#
+Permission43782901 = Read entities
+Permission43782902 = Create/modify entities
+Permission43782903 = Delete entities
+Permission43782911 = Read third parties of another entity
+Permission43782912 = Create/modify third parties of another entity
+Permission43782913 = Delete third parties of another entity
+Permission43782921 = Read contacts of another entity
+Permission43782922 = Create/modify contacts of another entity
+Permission43782923 = Delete contacts of another entity
+Permission43782931 = Read products of another entity
+Permission43782932 = Create/modify products of another entity
+Permission43782933 = Delete products of another entity
+Permission43782941 = Read proposals of another entity
+Permission43782942 = Create/modify proposals of another entity
+Permission43782943 = Validate proposals of another entity
+Permission43782944 = Send proposals of another entity
+Permission43782945 = Close proposals of another entity
+Permission43782946 = Delete proposals of another entity
