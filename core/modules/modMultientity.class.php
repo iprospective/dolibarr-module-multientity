@@ -62,21 +62,13 @@ class modMultientity extends DolibarrModules
 		$this->core_enabled = 1;
 
 		// All parts at entity 0: active in every entity
+		// Only the parts used by the module (Dolibarr 18 saves a constant even for a part set to 0)
 		$this->module_parts = array(
-			'triggers' => 0,
 			'login' => array('data' => 1, 'entity' => '0'),
-			'substitutions' => 0,
-			'menus' => 0,
-			'tpl' => 0,
-			'barcode' => 0,
-			'models' => 0,
-			'printing' => 0,
-			'theme' => 0,
 			'css' => array(
 				'data' => array('/multientity/css/multientity.css.php'),
 				'entity' => '0',
 			),
-			'js' => array(),
 			'hooks' => array(
 				'data' => array(
 					// Login and session
@@ -94,9 +86,6 @@ class modMultientity extends DolibarrModules
 				),
 				'entity' => '0',
 			),
-			'moduleforexternal' => 0,
-			'websitetemplates' => 0,
-			'captcha' => 0
 		);
 
 		$this->dirs = array();
