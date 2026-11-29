@@ -1,0 +1,47 @@
+# Translation file
+
+#
+# Generic
+#
+
+# Module label 'ModuleMultientityName'
+ModuleMultientityName = Multientity
+# Module description 'ModuleMultientityDesc'
+ModuleMultientityDesc = Multientity description
+
+#
+# Admin page
+#
+MultientitySetup = Multientity setup
+Settings = Settings
+MultientitySetupPage = Multientity setup page
+NewSection=New section
+MULTIENTITY_MYPARAM1 = My param 1
+MULTIENTITY_MYPARAM1Tooltip = My param 1 tooltip
+MULTIENTITY_MYPARAM2=My param 2
+MULTIENTITY_MYPARAM2Tooltip=My param 2 tooltip
+
+
+#
+# About page
+#
+About = About
+MultientityAbout = About Multientity
+MultientityAboutPage = Multientity about page
+
+#
+# Sample page
+#
+MultientityArea = Home Multientity
+MyPageName = My page name
+
+#
+# Lines of objects
+#
+ErrorAddOrModifyLineNotAllowedByObjectStatus = Adding or modifying a line is not allowed by current object status
+
+#
+# Sample widget
+#
+MyWidget = My widget
+MyWidgetDescription = My widget description
