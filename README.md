@@ -4,6 +4,11 @@ Module en cours de conception : il gérera plusieurs sociétés (entités) sur u
 
 Version 0.1.0 en développement : gestion des entités, objet multi-entité `$mc` appelé par le cœur, partages de données entre entités, page de configuration, connexion et bascule d'entité, utilisateurs et mode transverse, droits sur les objets partagés, affichage (colonne Entité des listes, bandeau des fiches, objets liés). Entité référente, documents et PMP par entité, changement d'entité d'un tiers, API REST en lecture. Viendront ensuite la migration depuis multicompany (voir le cahier des charges).
 
+## Versions validées
+
+- Dolibarr 18.0.10 avec le patch `isMultiEntity()`, PHP 7.4 (installation neuve).
+- Dolibarr develop (25) avec le patch, PHP 8.5.
+
 ## Prérequis
 
 - Dolibarr 18 ou plus, **avec le patch du cœur `isMultiEntity()`** (PR Dolibarr depuis la branche 18.0) : sans lui, le cœur ne charge pas l'objet multi-entité du module, et l'activation est refusée.

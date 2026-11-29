@@ -27,4 +27,6 @@ First version of the base of the module (line v18+: Dolibarr 18 and later, PHP 7
 - NEW Transverse mode: entity tabs on the permission pages of users and groups (a tab switches to its entity).
 - NEW Style sheet of the module (entity badge, login combo, top right menu, entity tabs).
 - PERF Access checks cached per request (the current user is never read again): at most 3 queries of the module per page.
+- FIX Dolibarr 18: extrafields setup page (list of types), tests (rights loading); only the used module parts are declared (Dolibarr 18 saved a constant for each part set to 0).
+- Validated on Dolibarr 18.0.10 with the core patch, PHP 7.4 (fresh installation), and on Dolibarr develop (25), PHP 8.5: 30 PHPUnit tests and the web scenarios of the login, users, sharings and display.
 - Requires the core patch `isMultiEntity()` (Dolibarr PR from branch 18.0).
