@@ -2,7 +2,7 @@
 
 Module en cours de conception : il gérera plusieurs sociétés (entités) sur une seule installation Dolibarr, avec la parité fonctionnelle du module multicompany, compatible à partir de Dolibarr 18.
 
-Version 0.1.0 en développement : gestion des entités, objet multi-entité `$mc` appelé par le cœur, partages de données entre entités, page de configuration, connexion et bascule d'entité, utilisateurs et mode transverse, droits sur les objets partagés, affichage (colonne Entité des listes, bandeau des fiches, objets liés). Entité référente, documents et PMP par entité, changement d'entité d'un tiers. Viendront ensuite la migration depuis multicompany (voir le cahier des charges).
+Version 0.1.0 en développement : gestion des entités, objet multi-entité `$mc` appelé par le cœur, partages de données entre entités, page de configuration, connexion et bascule d'entité, utilisateurs et mode transverse, droits sur les objets partagés, affichage (colonne Entité des listes, bandeau des fiches, objets liés). Entité référente, documents et PMP par entité, changement d'entité d'un tiers, API REST en lecture. Viendront ensuite la migration depuis multicompany (voir le cahier des charges).
 
 ## Prérequis
 
