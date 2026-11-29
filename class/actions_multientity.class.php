@@ -26,6 +26,7 @@
  */
 
 dol_include_once('/multientity/class/multientitysharing.class.php');
+dol_include_once('/multientity/class/multientityusers.class.php');
 
 /**
  * Class ActionsMultientity
@@ -958,6 +959,341 @@ class ActionsMultientity
 			if (count($entities) > 1 && !empty($entities[(int) $conf->entity])) {
 				$this->resprints = ' + '.dol_escape_htmltag($entities[(int) $conf->entity]['label']);
 			}
+		}
+		return 0;
+	}
+
+
+	/*
+	 * Hooks of the users, groups and rights (lot L4)
+	 */
+
+	/**
+	 * Contexts of a hook call
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters of the hook
+	 * @return	string[]							Contexts
+	 */
+	private static function contextsOf($parameters)
+	{
+		return explode(':', (string) (isset($parameters['context']) ? $parameters['context'] : ''));
+	}
+
+	/**
+	 * Hook doActions: users and groups, rights, objects shared by another entity
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject		$object			Object of the card
+	 * @param	string				$action			Action
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0 = continue, 1 = action done, -1 = action refused
+	 */
+	public function doActions($parameters, &$object, &$action, $hookmanager)
+	{
+		global $conf, $langs, $user;
+
+		$contexts = self::contextsOf($parameters);
+		$langs->load('multientity@multientity');
+
+		if (in_array('usercard', $contexts, true)) {
+			$res = $this->doActionsUserCard($object, $action);
+			if ($res !== 0) {
+				return $res;
+			}
+		}
+		if (in_array('groupcard', $contexts, true)) {
+			$res = $this->doActionsGroupCard($object, $action);
+			if ($res !== 0) {
+				return $res;
+			}
+		}
+		if (in_array('userperms', $contexts, true) && MultientityUsers::isTransverse() && (int) $conf->entity !== 1
+			&& in_array($action, array('addrights', 'delrights'), true) && !MultientityUsers::isSuperAdmin($user)) {
+			$this->errors[] = $langs->trans('MultientityPermsReadOnlyOutsideMaster');
+			$action = '';
+			return -1;
+		}
+
+		// Objects of another entity, visible through a sharing: the rights of the module apply
+		foreach (MultientityUsers::$sharedcontexts as $context => $rightobject) {
+			if (!in_array($context, $contexts, true)) {
+				continue;
+			}
+			if (is_object($object) && !empty($object->id) && !empty($object->entity) && (int) $object->entity !== (int) $conf->entity
+				&& !MultientityUsers::canActOnSharedObject($user, $rightobject, $action)) {
+				dol_syslog(get_class($this)."::doActions refused action=".$action." on ".$rightobject." ".((int) $object->id)." of entity ".((int) $object->entity), LOG_NOTICE);
+				$this->errors[] = $langs->trans('MultientityNoRightOnSharedObject');
+				$action = '';
+				return -1;
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Actions of the user card: groups per entity (transverse mode), protection of the last superadmin
+	 *
+	 * @param	User	$object		User of the card
+	 * @param	string	$action		Action
+	 * @return	int					0 = continue, 1 = done, -1 = refused
+	 */
+	private function doActionsUserCard($object, &$action)
+	{
+		global $conf, $langs, $user;
+
+		// Never remove the last superadmin
+		if (is_object($object) && !empty($object->id) && MultientityUsers::isSuperAdmin($object)) {
+			$refused = false;
+			if ($action === 'update' && GETPOSTISSET('admin')) {
+				$newentity = (GETPOSTISSET('entity') ? GETPOSTINT('entity') : (int) $object->entity);
+				$refused = MultientityUsers::removesLastSuperAdmin($this->db, $object, GETPOSTINT('admin'), $newentity);
+			} elseif (in_array($action, array('confirm_delete', 'confirm_disable'), true) && GETPOST('confirm', 'alpha') === 'yes') {
+				$refused = MultientityUsers::removesLastSuperAdmin($this->db, $object, 1, 0, 0);
+			}
+			if ($refused) {
+				$this->errors[] = $langs->trans('MultientityLastSuperAdmin');
+				$action = '';
+				return -1;
+			}
+		}
+
+		if (!MultientityUsers::isTransverse() || !in_array($action, array('addgroup', 'removegroup'), true)) {
+			return 0;
+		}
+		$caneditgroup = (!empty($user->admin) || $user->hasRight('user', 'user', 'write') || $user->hasRight('user', 'group_advance', 'write'));
+		if (!$caneditgroup || (!MultientityUsers::isSuperAdmin($user) && (int) $conf->entity !== 1)) {
+			$this->errors[] = $langs->trans('NotEnoughPermissions');
+			$action = '';
+			return -1;
+		}
+
+		$groupid = GETPOSTINT('group');
+		if ($groupid <= 0 || empty($object->id)) {
+			return 0;
+		}
+		$entities = $this->loadEntities();
+		if ($action === 'addgroup') {
+			$targets = MultientityUsers::filterActiveEntities(GETPOST('entities', 'array:int'), $entities);
+			if (empty($targets)) {
+				$targets = array((int) $conf->entity);
+			}
+		} else {
+			$targets = MultientityUsers::filterActiveEntities(array(GETPOSTINT('entity')), $entities);
+		}
+
+		$this->db->begin();
+		$error = 0;
+		foreach ($targets as $entity) {
+			$res = ($action === 'addgroup' ? $object->SetInGroup($groupid, $entity) : $object->RemoveFromGroup($groupid, $entity));
+			if ($res < 0) {
+				$error++;
+				$this->errors[] = $object->error;
+			}
+		}
+		if ($error) {
+			$this->db->rollback();
+			$action = '';
+			return -1;
+		}
+		$this->db->commit();
+		header('Location: '.$_SERVER['PHP_SELF'].'?id='.((int) $object->id));
+		exit;
+	}
+
+	/**
+	 * Actions of the group card: members per entity (transverse mode)
+	 *
+	 * @param	UserGroup	$object		Group of the card
+	 * @param	string		$action		Action
+	 * @return	int						0 = continue, 1 = done, -1 = refused
+	 */
+	private function doActionsGroupCard($object, &$action)
+	{
+		global $conf, $langs, $user;
+
+		if (!MultientityUsers::isTransverse() || !in_array($action, array('adduser', 'removeuser'), true)) {
+			return 0;
+		}
+		$canedit = (!empty($user->admin) || $user->hasRight('user', 'user', 'write') || $user->hasRight('user', 'group_advance', 'write'));
+		if (!$canedit || (!MultientityUsers::isSuperAdmin($user) && (int) $conf->entity !== 1)) {
+			$this->errors[] = $langs->trans('NotEnoughPermissions');
+			$action = '';
+			return -1;
+		}
+		$userid = GETPOSTINT('user');
+		if ($userid <= 0 || empty($object->id)) {
+			return 0;
+		}
+		$entities = $this->loadEntities();
+		if ($action === 'adduser') {
+			$targets = MultientityUsers::filterActiveEntities(GETPOST('entities', 'array:int'), $entities);
+			if (empty($targets)) {
+				$targets = array((int) $conf->entity);
+			}
+		} else {
+			$targets = MultientityUsers::filterActiveEntities(array(GETPOSTINT('entity')), $entities);
+		}
+
+		$edituser = new User($this->db);
+		if ($edituser->fetch($userid) <= 0) {
+			return 0;
+		}
+		$this->db->begin();
+		$error = 0;
+		foreach ($targets as $entity) {
+			$res = ($action === 'adduser' ? $edituser->SetInGroup((int) $object->id, $entity) : $edituser->RemoveFromGroup((int) $object->id, $entity));
+			if ($res < 0) {
+				$error++;
+				$this->errors[] = $edituser->error;
+			}
+		}
+		if ($error) {
+			$this->db->rollback();
+			$action = '';
+			return -1;
+		}
+		$this->db->commit();
+		header('Location: '.$_SERVER['PHP_SELF'].'?id='.((int) $object->id));
+		exit;
+	}
+
+	/**
+	 * Label of an entity, with its state
+	 *
+	 * @param	int		$id		Entity id
+	 * @return	string			HTML
+	 */
+	private function entityBadge($id)
+	{
+		global $langs;
+
+		$entities = $this->loadEntities();
+		if (empty($entities[$id])) {
+			return '<span class="badge badge-secondary">'.((int) $id).'</span>';
+		}
+		$label = $entities[$id]['label'];
+		if (empty($entities[$id]['active'])) {
+			$label .= ' ('.$langs->trans('Disabled').')';
+		} elseif (empty($entities[$id]['visible'])) {
+			$label .= ' ('.$langs->trans('Hidden').')';
+		}
+		return '<span class="badge badge-secondary marginrightonlyshort">'.dol_escape_htmltag($label).'</span>';
+	}
+
+	/**
+	 * Hook formAddUserToGroup: in transverse mode, groups of a user (user card) or members of a group (group card), per entity
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters (caneditgroup / caneditperms, exclude)
+	 * @param	User|UserGroup		$object			User or group of the card
+	 * @param	string				$action			Action
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0 = core block, 1 = replaced
+	 */
+	public function formAddUserToGroup($parameters, &$object, &$action, $hookmanager)
+	{
+		global $conf, $langs, $user;
+
+		if (!MultientityUsers::isTransverse() || !is_object($object) || empty($object->id)) {
+			return 0;
+		}
+		$langs->load('multientity@multientity');
+		$contexts = self::contextsOf($parameters);
+		$isgroupcard = in_array('groupcard', $contexts, true);
+		$canedit = !empty($parameters[$isgroupcard ? 'caneditperms' : 'caneditgroup']) && (MultientityUsers::isSuperAdmin($user) || (int) $conf->entity === 1);
+
+		$entitylist = $this->getEntitiesList(false, false, true);
+		$form = new Form($this->db);
+		$out = '';
+		if ($canedit) {
+			$out .= '<form action="'.$_SERVER['PHP_SELF'].'?id='.((int) $object->id).'" method="POST">'."\n";
+			$out .= '<input type="hidden" name="token" value="'.newToken().'">';
+			$out .= '<input type="hidden" name="action" value="'.($isgroupcard ? 'adduser' : 'addgroup').'">';
+		}
+		$out .= '<table class="noborder centpercent">'."\n";
+		$out .= '<tr class="liste_titre"><th class="liste_titre">'.$langs->trans($isgroupcard ? 'User' : 'Group').'</th><th class="liste_titre">'.$langs->trans('MultientityEntities').'</th>';
+		$out .= '<th class="liste_titre right">';
+		if ($canedit) {
+			if ($isgroupcard) {
+				$out .= $form->select_dolusers('', 'user', 1, null, 0, '', '', '0', 0, 0, '', 0, '', 'maxwidth200');
+			} else {
+				$out .= $form->select_dolgroups(0, 'group', 1, '', 0, '', array(), '0', false, 'maxwidth150');
+			}
+			$out .= ' '.$form->multiselectarray('entities', $entitylist, array((int) $conf->entity), 0, 0, 'minwidth150');
+			$out .= ' <input type="submit" class="button buttongen button-add" value="'.dol_escape_htmltag($langs->trans('Add')).'">';
+		}
+		$out .= '</th></tr>'."\n";
+
+		$rows = ($isgroupcard ? MultientityUsers::getMembersOfGroup($this->db, (int) $object->id) : MultientityUsers::getGroupsOfUser($this->db, (int) $object->id));
+		foreach ($rows as $row) {
+			$out .= '<tr class="oddeven"><td class="tdoverflowmax200">';
+			if ($isgroupcard) {
+				$out .= img_picto('', 'user', 'class="pictofixedwidth"').dol_escape_htmltag(dolGetFirstLastname($row['firstname'], $row['lastname']).' ('.$row['login'].')');
+			} else {
+				$out .= img_picto('', 'group', 'class="pictofixedwidth"').dol_escape_htmltag($row['name']);
+			}
+			$out .= '</td><td>';
+			foreach ($row['entities'] as $entity) {
+				$out .= $this->entityBadge($entity);
+				if ($canedit) {
+					$params = $isgroupcard ? 'action=removeuser&user='.((int) $row['id']) : 'action=removegroup&group='.((int) $row['id']);
+					$out .= '<a href="'.$_SERVER['PHP_SELF'].'?id='.((int) $object->id).'&'.$params.'&entity='.((int) $entity).'&token='.newToken().'">'.img_picto($langs->trans($isgroupcard ? 'RemoveFromGroup' : 'RemoveFromGroup'), 'unlink').'</a> ';
+				}
+			}
+			$out .= '</td><td></td></tr>'."\n";
+		}
+		if (empty($rows)) {
+			$out .= '<tr class="oddeven"><td colspan="3"><span class="opacitymedium">'.$langs->trans('None').'</span></td></tr>';
+		}
+		if (!$isgroupcard && empty($rows)) {
+			$out .= '<tr><td colspan="3">'.info_admin($langs->trans('MultientityUserWithoutGroup'), 0, 0, 'warning').'</td></tr>';
+		}
+		$out .= '</table>';
+		if ($canedit) {
+			$out .= '</form>';
+		}
+
+		$this->resprints = $out;
+		return 1;
+	}
+
+	/**
+	 * Hook printUserListWhere: in transverse mode, users of the current entity (and the superadmins)
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0 = core filter, 1 = replaced
+	 */
+	public function printUserListWhere($parameters, &$object, &$action, $hookmanager)
+	{
+		global $conf, $user;
+
+		if (!MultientityUsers::isTransverse() || (MultientityUsers::isSuperAdmin($user) && (int) $conf->entity === 1)) {
+			return 0;
+		}
+		$this->resprints = " WHERE (".MultientityUsers::sqlUsersOfEntity($this->db, (int) $conf->entity).")";
+		return 1;
+	}
+
+	/**
+	 * Hook printFieldListWhere: same filter on the list of users
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function printFieldListWhere($parameters, &$object, &$action, $hookmanager)
+	{
+		global $conf, $user;
+
+		$this->resprints = '';
+		if (in_array('userlist', self::contextsOf($parameters), true) && MultientityUsers::isTransverse()
+			&& !(MultientityUsers::isSuperAdmin($user) && (int) $conf->entity === 1)) {
+			$this->resprints = " AND (".MultientityUsers::sqlUsersOfEntity($this->db, (int) $conf->entity).")";
 		}
 		return 0;
 	}

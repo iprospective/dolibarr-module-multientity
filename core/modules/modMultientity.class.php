@@ -75,7 +75,7 @@ class modMultientity extends DolibarrModules
 			'css' => array(),
 			'js' => array(),
 			'hooks' => array(
-				'data' => array('mainloginpage', 'passwordforgottenpage', 'main', 'login', 'toprightmenu'),
+				'data' => array('mainloginpage', 'passwordforgottenpage', 'main', 'login', 'toprightmenu', 'usercard', 'groupcard', 'userperms', 'userdao', 'userhome', 'userlist', 'thirdpartycard', 'contactcard', 'productcard', 'propalcard'),
 				'entity' => '0',
 			),
 			'moduleforexternal' => 0,
@@ -201,7 +201,38 @@ class modMultientity extends DolibarrModules
 
 		$this->remove($options);
 
-		return $this->_init(array(), $options);
+		$result = $this->_init(array(), $options);
+		if ($result > 0 && $this->insertPermissionsInAllEntities() < 0) {
+			return -1;
+		}
+		return $result;
+	}
+
+	/**
+	 *  Declare the permissions of the module in every entity: the module is enabled for all entities,
+	 *  but the core stores the permissions per entity (llx_rights_def).
+	 *
+	 *  @return		int		1 if OK, <0 if KO
+	 */
+	public function insertPermissionsInAllEntities()
+	{
+		global $conf;
+
+		$resql = $this->db->query("SELECT rowid FROM ".$this->db->prefix()."multientity_entity");
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+		$ids = array();
+		while ($obj = $this->db->fetch_object($resql)) {
+			$ids[] = (int) $obj->rowid;
+		}
+		foreach ($ids as $id) {
+			if ($id !== (int) $conf->entity && $this->insert_permissions(0, $id) < 0) {
+				return -1;
+			}
+		}
+		return 1;
 	}
 
 	/**
