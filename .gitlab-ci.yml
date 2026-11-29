@@ -1,0 +1,14 @@
+# GitLab Pages : publie la page des spécifications (docs/site/, déjà rendue par docs/build.py).
+# Runner shell : pas d'image, la page est committée toute rendue.
+pages:
+  stage: deploy
+  script:
+    - rm -rf public
+    - mkdir -p public
+    - cp -r docs/site/. public/
+    - test -s public/index.html
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
