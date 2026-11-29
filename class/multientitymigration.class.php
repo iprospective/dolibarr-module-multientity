@@ -340,66 +340,16 @@ class MultientityMigration
 
 		$ids = array_keys($plan['entities']);
 		foreach ($plan['entities'] as $id => $obj) {
-			$options = array();
-			if (!empty($obj->options)) {
-				$options = json_decode($obj->options, true);
-				if (!is_array($options)) {
-					$this->add('warning', 'entities', 'Entity '.$id.': options are not valid JSON, ignored.');
-					$options = array();
-				}
+			$parsed = self::parseOptions($id, $obj->options, $ids);
+			foreach ($parsed['warnings'] as $warning) {
+				$this->add('warning', $warning[0], $warning[1]);
 			}
-			$sharings = (isset($options['sharings']) && is_array($options['sharings'])) ? $options['sharings'] : array();
-			unset($options['sharings']);
-			// Backward compatibility of multicompany (dao_multicompany::fetch)
-			$referent = empty($options['referent']) ? 0 : (int) $options['referent'];
-			if (!$referent && !empty($sharings['referent'])) {
-				$referent = (int) $sharings['referent'];
+			foreach (array_keys($parsed['unknown']) as $family) {
+				$plan['unknownsharings'][$family] = $family;
 			}
-			unset($options['referent'], $sharings['referent']);
-			foreach (self::$oldsharingkeys as $old => $new) {
-				if (array_key_exists($old, $sharings)) {
-					if (empty($sharings[$new])) {
-						$sharings[$new] = $sharings[$old];
-					}
-					unset($sharings[$old]);
-				}
-			}
-			if ($referent && ($referent == $id || !in_array($referent, $ids))) {
-				$this->add('warning', 'entities', 'Entity '.$id.': referent entity '.$referent.' ignored (unknown or itself).');
-				$referent = 0;
-			}
-
-			$clean = array();
-			$unknown = array();
-			foreach ($sharings as $family => $shared) {
-				if (!isset(MultientitySharing::$families[$family]) && !isset(MultientitySharing::$numberings[$family])) {
-					$unknown[$family] = $shared;
-					$plan['unknownsharings'][$family] = $family;
-					continue;
-				}
-				$list = array();
-				foreach ((array) $shared as $sid) {
-					$sid = (int) $sid;
-					if ($sid == $id || $sid <= 0) {
-						continue;
-					}
-					if (!in_array($sid, $ids)) {
-						$this->add('warning', 'sharings', 'Entity '.$id.', '.$family.': entity '.$sid.' does not exist, ignored.');
-						continue;
-					}
-					$list[$sid] = $sid;
-				}
-				if ($list) {
-					$clean[$family] = array_values($list);
-				}
-			}
-			if ($unknown) {
-				// Kept in the options, to be migrated by hand
-				$options['multicompany_sharings'] = $unknown;
-			}
-			$obj->newreferent = $referent;
-			$obj->newsharings = $clean;
-			$obj->newoptions = $options;
+			$obj->newreferent = $parsed['referent'];
+			$obj->newsharings = $parsed['sharings'];
+			$obj->newoptions = $parsed['options'];
 		}
 
 		// Extrafields
@@ -419,30 +369,9 @@ class MultientityMigration
 		if (!$resql) {
 			return null;
 		}
-		$known = $this->knownConstants();
 		while ($obj = $this->db->fetch_object($resql)) {
-			$name = (string) $obj->name;
-			$suffix = substr($name, strlen('MULTICOMPANY_'));
-			if (isset(self::$oldsuffixes[$suffix])) {
-				$suffix = self::$oldsuffixes[$suffix];
-			}
-			if (in_array($name, self::$coreconstants)) {
-				$action = 'keep';
-				$target = $name;
-			} elseif (preg_match(self::$obsoleteconstants, $name)) {
-				$action = 'delete';
-				$target = '';
-			} elseif (in_array('MULTIENTITY_'.$suffix, $known)) {
-				$action = 'rename';
-				$target = 'MULTIENTITY_'.$suffix;
-			} elseif (in_array('MULTICOMPANY_'.$suffix, self::$coreconstants)) {
-				$action = 'rename';
-				$target = 'MULTICOMPANY_'.$suffix;
-			} else {
-				$action = 'unknown';
-				$target = '';
-			}
-			$plan['constants'][] = array('rowid' => (int) $obj->rowid, 'name' => $name, 'entity' => (int) $obj->entity, 'value' => $obj->value, 'action' => $action, 'target' => $target);
+			list($action, $target) = self::classifyConstant((string) $obj->name);
+			$plan['constants'][] = array('rowid' => (int) $obj->rowid, 'name' => (string) $obj->name, 'entity' => (int) $obj->entity, 'value' => $obj->value, 'action' => $action, 'target' => $target);
 		}
 		$this->db->free($resql);
 
@@ -521,11 +450,108 @@ class MultientityMigration
 	}
 
 	/**
+	 * Read the JSON options of an entity of multicompany
+	 *
+	 * @param	int			$id			Entity id
+	 * @param	string|null	$json		Column options of llx_entity
+	 * @param	int[]		$ids		Ids of all the entities
+	 * @return	array{referent:int,sharings:array<string,int[]>,options:array<string,mixed>,unknown:array<string,mixed>,warnings:array<int,array{0:string,1:string}>}
+	 */
+	public static function parseOptions($id, $json, $ids)
+	{
+		$result = array('referent' => 0, 'sharings' => array(), 'options' => array(), 'unknown' => array(), 'warnings' => array());
+		$options = array();
+		if (!empty($json)) {
+			$options = json_decode($json, true);
+			if (!is_array($options)) {
+				$result['warnings'][] = array('entities', 'Entity '.$id.': options are not valid JSON, ignored.');
+				$options = array();
+			}
+		}
+		$sharings = (isset($options['sharings']) && is_array($options['sharings'])) ? $options['sharings'] : array();
+		unset($options['sharings']);
+		// Backward compatibility of multicompany (dao_multicompany::fetch): referent in the options or in the sharings
+		$referent = empty($options['referent']) ? 0 : (int) $options['referent'];
+		if (!$referent && !empty($sharings['referent'])) {
+			$referent = (int) $sharings['referent'];
+		}
+		unset($options['referent'], $sharings['referent']);
+		foreach (self::$oldsharingkeys as $old => $new) {
+			if (array_key_exists($old, $sharings)) {
+				if (empty($sharings[$new])) {
+					$sharings[$new] = $sharings[$old];
+				}
+				unset($sharings[$old]);
+			}
+		}
+		if ($referent && ($referent == $id || !in_array($referent, $ids))) {
+			$result['warnings'][] = array('entities', 'Entity '.$id.': referent entity '.$referent.' ignored (unknown or itself).');
+			$referent = 0;
+		}
+
+		foreach ($sharings as $family => $shared) {
+			if (!isset(MultientitySharing::$families[$family]) && !isset(MultientitySharing::$numberings[$family])) {
+				$result['unknown'][$family] = $shared;
+				continue;
+			}
+			$list = array();
+			foreach ((array) $shared as $sid) {
+				$sid = (int) $sid;
+				if ($sid == $id || $sid <= 0) {
+					continue;
+				}
+				if (!in_array($sid, $ids)) {
+					$result['warnings'][] = array('sharings', 'Entity '.$id.', '.$family.': entity '.$sid.' does not exist, ignored.');
+					continue;
+				}
+				$list[$sid] = $sid;
+			}
+			if ($list) {
+				$result['sharings'][$family] = array_values($list);
+			}
+		}
+		if ($result['unknown']) {
+			// Kept in the options, to be migrated by hand
+			$options['multicompany_sharings'] = $result['unknown'];
+		}
+		$result['referent'] = $referent;
+		$result['options'] = $options;
+		return $result;
+	}
+
+	/**
+	 * What to do with a constant of multicompany
+	 *
+	 * @param	string	$name	Constant name (MULTICOMPANY_...)
+	 * @return	array{0:string,1:string}	Action ('keep', 'rename', 'delete' or 'unknown') and target name
+	 */
+	public static function classifyConstant($name)
+	{
+		$suffix = substr($name, strlen('MULTICOMPANY_'));
+		if (isset(self::$oldsuffixes[$suffix])) {
+			$suffix = self::$oldsuffixes[$suffix];
+		}
+		if (in_array($name, self::$coreconstants)) {
+			return array('keep', $name);
+		}
+		if (preg_match(self::$obsoleteconstants, $name)) {
+			return array('delete', '');
+		}
+		if (in_array('MULTIENTITY_'.$suffix, self::knownConstants())) {
+			return array('rename', 'MULTIENTITY_'.$suffix);
+		}
+		if (in_array('MULTICOMPANY_'.$suffix, self::$coreconstants)) {
+			return array('rename', 'MULTICOMPANY_'.$suffix);
+		}
+		return array('unknown', '');
+	}
+
+	/**
 	 * Constants of the module multientity with an equivalent in multicompany
 	 *
 	 * @return	string[]
 	 */
-	private function knownConstants()
+	private static function knownConstants()
 	{
 		$known = array('MULTIENTITY_SHARINGS_ENABLED', 'MULTIENTITY_ACTIVE_BY_DEFAULT', 'MULTIENTITY_VISIBLE_BY_DEFAULT',
 			'MULTIENTITY_HIDE_LOGIN_COMBOBOX', 'MULTIENTITY_FORCE_ENTITY', 'MULTIENTITY_TEMPLATE_ENTITY', 'MULTIENTITY_REMEMBER_LAST_ENTITY');
