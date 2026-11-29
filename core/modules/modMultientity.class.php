@@ -64,7 +64,7 @@ class modMultientity extends DolibarrModules
 		// All parts at entity 0: active in every entity
 		$this->module_parts = array(
 			'triggers' => 0,
-			'login' => 0,
+			'login' => array('data' => 1, 'entity' => '0'),
 			'substitutions' => 0,
 			'menus' => 0,
 			'tpl' => 0,
@@ -74,7 +74,10 @@ class modMultientity extends DolibarrModules
 			'theme' => 0,
 			'css' => array(),
 			'js' => array(),
-			'hooks' => array(),
+			'hooks' => array(
+				'data' => array('mainloginpage', 'passwordforgottenpage', 'main', 'login', 'toprightmenu'),
+				'entity' => '0',
+			),
 			'moduleforexternal' => 0,
 			'websitetemplates' => 0,
 			'captcha' => 0

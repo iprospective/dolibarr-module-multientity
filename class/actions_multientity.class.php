@@ -683,4 +683,282 @@ class ActionsMultientity
 
 		return 1;
 	}
+
+
+	/*
+	 * Hooks of the login and of the session (lot L3)
+	 */
+
+	/**
+	 * Name of the cookie remembering the last entity
+	 */
+	const LAST_ENTITY_COOKIE = 'DOLMULTIENTITY_LAST';
+
+	/**
+	 * Entity chosen by the login function check_user_password_multientity(), applied after login
+	 *
+	 * @var int
+	 */
+	public static $loginentity = 0;
+
+	/**
+	 * Entity preselected in the login combo: forced entity, then URL, then last entity, then 1
+	 *
+	 * @param	int[]	$allowed	Ids that can be selected
+	 * @return	int					Entity id
+	 */
+	public function getPreselectedLoginEntity($allowed)
+	{
+		$candidates = array(
+			getDolGlobalInt('MULTIENTITY_FORCE_ENTITY'),
+			GETPOSTINT('entity'),
+			(getDolGlobalInt('MULTIENTITY_REMEMBER_LAST_ENTITY') && isset($_COOKIE[self::LAST_ENTITY_COOKIE]) ? (int) $_COOKIE[self::LAST_ENTITY_COOKIE] : 0),
+			1,
+		);
+		foreach ($candidates as $candidate) {
+			if ($candidate > 0 && in_array($candidate, $allowed, true)) {
+				return $candidate;
+			}
+		}
+		return (empty($allowed) ? 1 : reset($allowed));
+	}
+
+	/**
+	 * HTML of the entity combo of the login pages: active and visible entities only
+	 *
+	 * @return	string		HTML (empty if the combo is hidden or useless)
+	 */
+	public function getLoginEntityCombo()
+	{
+		global $langs;
+
+		if (getDolGlobalInt('MULTIENTITY_HIDE_LOGIN_COMBOBOX')) {
+			return '';
+		}
+		$options = array();
+		foreach ($this->loadEntities() as $id => $entity) {
+			if (!empty($entity['active']) && !empty($entity['visible'])) {
+				$options[$id] = $entity['label'];
+			}
+		}
+		if (count($options) < 2) {
+			return '';
+		}
+		$selected = $this->getPreselectedLoginEntity(array_keys($options));
+
+		$out = '<div class="trinputlogin">'."\n";
+		$out .= '<div class="tagtd nowraponall center valignmiddle tdinputlogin">'."\n";
+		$out .= '<span class="fa fa-globe"></span>'."\n";
+		$out .= '<select id="entity" name="entity" class="flat input-icon-entity minwidth150 input-nobottom" tabindex="3" title="'.dol_escape_htmltag($langs->trans('MultientityEntity')).'">';
+		foreach ($options as $id => $label) {
+			$out .= '<option value="'.((int) $id).'"'.($id === $selected ? ' selected' : '').'>'.dol_escape_htmltag($label).'</option>';
+		}
+		$out .= '</select>'."\n";
+		$out .= '</div>'."\n".'</div>'."\n";
+
+		return $out;
+	}
+
+	/**
+	 * Hook getLoginPageOptions: entity combo on the login page
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function getLoginPageOptions($parameters, &$object, &$action, $hookmanager)
+	{
+		global $langs;
+
+		$langs->load('multientity@multientity');
+		$this->resprints = $this->getLoginEntityCombo();
+		return 0;
+	}
+
+	/**
+	 * Hook getPasswordForgottenPageOptions: entity combo on the password forgotten page
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function getPasswordForgottenPageOptions($parameters, &$object, &$action, $hookmanager)
+	{
+		return $this->getLoginPageOptions($parameters, $object, $action, $hookmanager);
+	}
+
+	/**
+	 * Entity of a user when there is no login combo
+	 *
+	 * @param	stdClass	$obj	User row (rowid, admin, entity)
+	 * @return	int				Entity id, 0 if the user has no accessible entity
+	 */
+	public function getLoginEntityOfUser($obj)
+	{
+		$entities = $this->loadEntities();
+		$forced = getDolGlobalInt('MULTIENTITY_FORCE_ENTITY');
+		$last = (getDolGlobalInt('MULTIENTITY_REMEMBER_LAST_ENTITY') && isset($_COOKIE[self::LAST_ENTITY_COOKIE]) ? (int) $_COOKIE[self::LAST_ENTITY_COOKIE] : 0);
+
+		if (!empty($obj->entity)) {
+			if (!getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE')) {
+				return ((!empty($entities[(int) $obj->entity]['active'])) ? (int) $obj->entity : 0);
+			}
+		} elseif (empty($obj->admin)) {
+			return 0;
+		}
+
+		// Superadmin, or transverse mode: forced entity, then last entity, then the smallest accessible one
+		foreach (array($forced, $last) as $candidate) {
+			if ($candidate > 0 && !empty($entities[$candidate]['active']) && $this->checkRightOfUser($obj, $candidate) > 0) {
+				return $candidate;
+			}
+		}
+		$ids = array_keys($entities);
+		sort($ids);
+		foreach ($ids as $id) {
+			if (!empty($entities[$id]['active']) && $this->checkRightOfUser($obj, $id) > 0) {
+				return (int) $id;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * Hook afterLogin: go to the entity chosen by the login function, remember the last entity
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	User				$object			Logged user
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function afterLogin($parameters, &$object, &$action, $hookmanager)
+	{
+		global $conf;
+
+		if (self::$loginentity > 0 && self::$loginentity != $conf->entity && is_object($object) && !empty($object->id)) {
+			$this->switchEntity(self::$loginentity, (int) $object->id);
+		}
+		if (getDolGlobalInt('MULTIENTITY_REMEMBER_LAST_ENTITY') && !headers_sent()) {
+			$this->setLastEntityCookie((int) $conf->entity);
+		}
+		return 0;
+	}
+
+	/**
+	 * Remember the last entity in a cookie (integer only, HttpOnly, SameSite=Lax)
+	 *
+	 * @param	int		$entity		Entity id
+	 * @return	void
+	 */
+	public function setLastEntityCookie($entity)
+	{
+		$secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+		header('Set-Cookie: '.self::LAST_ENTITY_COOKIE.'='.((int) $entity).'; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax'.($secure ? '; Secure' : ''), false);
+	}
+
+	/**
+	 * Hook updateSession: switch entity with ?action=switchentity&entity=N&token=..., then reload the page without these parameters
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	User				$object			Logged user
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0, or -1 on refused switch
+	 */
+	public function updateSession($parameters, &$object, &$action, $hookmanager)
+	{
+		global $langs;
+
+		if (GETPOST('action', 'aZ09') !== 'switchentity' || GETPOSTINT('entity') <= 0 || basename($_SERVER['PHP_SELF']) === 'multicompany_page.php') {
+			return 0;
+		}
+		$token = GETPOST('token', 'alpha');
+		if ($token === '' || empty($_SESSION['token']) || !hash_equals((string) $_SESSION['token'], $token)) {
+			$langs->load('errors');
+			$this->errors[] = $langs->trans('ErrorBadValueForParamNotAString');
+			return -1;
+		}
+		$ret = $this->switchEntity(GETPOSTINT('entity'));
+		if ($ret <= 0) {
+			$langs->load('multientity@multientity');
+			$this->errors[] = $langs->trans('MultientitySwitchRefused');
+			return -1;
+		}
+		if (getDolGlobalInt('MULTIENTITY_REMEMBER_LAST_ENTITY') && !headers_sent()) {
+			$this->setLastEntityCookie(GETPOSTINT('entity'));
+		}
+
+		// Reload the page without the switch parameters
+		$query = $_GET;
+		unset($query['action'], $query['entity'], $query['token']);
+		header('Location: '.$_SERVER['PHP_SELF'].(empty($query) ? '' : '?'.http_build_query($query)));
+		exit;
+	}
+
+	/**
+	 * Hook printTopRightMenu: current entity and link to switch entity, if the user can access several entities
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function printTopRightMenu($parameters, &$object, &$action, $hookmanager)
+	{
+		global $conf, $langs, $user;
+
+		$this->resprints = '';
+		if (!is_object($user) || empty($user->id)) {
+			return 0;
+		}
+		$accessible = $this->getEntitiesList(true, false, true);
+		if (count($accessible) < 2) {
+			return 0;
+		}
+		$langs->load('multientity@multientity');
+		$current = (isset($accessible[(int) $conf->entity]) ? $accessible[(int) $conf->entity] : '');
+		$backtourl = (empty($_SERVER['REQUEST_URI']) ? DOL_URL_ROOT.'/' : $_SERVER['REQUEST_URI']);
+		$url = DOL_URL_ROOT.'/core/multicompany_page.php?backtourl='.urlencode($backtourl);
+		$title = $langs->trans('MultientityCurrentEntity').' : '.$current.' - '.$langs->trans('MultientitySwitchEntity');
+
+		$this->resprints = '<div class="inline-block nowrap"><div class="inline-block login_block_elem login_block_elem_name multientity-switch" style="padding: 0px;">';
+		$this->resprints .= '<a class="login_block_elem" href="'.dol_escape_htmltag($url).'" title="'.dol_escape_htmltag($title).'">';
+		$this->resprints .= '<span class="fa fa-globe atoplogin valignmiddle"></span>';
+		$this->resprints .= '<span class="hideonsmartphone paddingleft valignmiddle">'.dol_escape_htmltag($current).'</span>';
+		$this->resprints .= '</a></div></div>';
+
+		return 0;
+	}
+
+	/**
+	 * Hook setHtmlTitle: "+ multicompany" on the login and home pages (detection by the native applications),
+	 * and the label of the current entity elsewhere
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters (title, showmodulesintitle)
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0 (the text is added to the title)
+	 */
+	public function setHtmlTitle($parameters, &$object, &$action, $hookmanager)
+	{
+		global $conf;
+
+		$this->resprints = '';
+		if (!empty($parameters['showmodulesintitle'])) {
+			$this->resprints = ' + multicompany';
+		} elseif (!getDolGlobalInt('MULTIENTITY_NO_TITLE_SUFFIX')) {
+			$entities = $this->loadEntities();
+			if (count($entities) > 1 && !empty($entities[(int) $conf->entity])) {
+				$this->resprints = ' + '.dol_escape_htmltag($entities[(int) $conf->entity]['label']);
+			}
+		}
+		return 0;
+	}
 }
