@@ -26,6 +26,7 @@ First version of the base of the module (line v18+: Dolibarr 18 and later, PHP 7
 - NEW REST API (read only): GET /multientity/entities (sort, pagination, sqlfilters on the columns of the entities) and GET /multientity/entities/{id}; a user who is not superadmin only gets his entities; 3 queries whatever the number of entities.
 - NEW Transverse mode: entity tabs on the permission pages of users and groups (a tab switches to its entity).
 - NEW Style sheet of the module (entity badge, login combo, top right menu, entity tabs).
+- NEW Migration from multicompany (schema 8.0.3): entities with the same ids, options, referent, sharings (old keys included), extrafields, links user-thirdparty-entity, constants, rights of users and groups; analysis without writing, can be replayed, data of multicompany kept (llx_entity renamed and replaced by a view). Command line script and setup tab.
 - PERF Access checks cached per request (the current user is never read again): at most 3 queries of the module per page.
 - FIX Dolibarr 18: extrafields setup page (list of types), tests (rights loading); only the used module parts are declared (Dolibarr 18 saved a constant for each part set to 0).
 - Validated on Dolibarr 18.0.10 with the core patch, PHP 7.4 (fresh installation), and on Dolibarr develop (25), PHP 8.5: 30 PHPUnit tests and the web scenarios of the login, users, sharings and display.

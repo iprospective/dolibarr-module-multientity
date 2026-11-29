@@ -45,6 +45,11 @@ function multientityAdminPrepareHead()
 	$head[$h][2] = 'entity_extrafields';
 	$h++;
 
+	$head[$h][0] = dol_buildpath("/multientity/admin/migration.php", 1);
+	$head[$h][1] = $langs->trans("MultientityMigration");
+	$head[$h][2] = 'migration';
+	$h++;
+
 	$head[$h][0] = dol_buildpath("/multientity/admin/about.php", 1);
 	$head[$h][1] = $langs->trans("About");
 	$head[$h][2] = 'about';
