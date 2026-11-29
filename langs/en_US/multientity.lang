@@ -151,3 +151,17 @@ Permission43782943 = Validate proposals of another entity
 Permission43782944 = Send proposals of another entity
 Permission43782945 = Close proposals of another entity
 Permission43782946 = Delete proposals of another entity
+
+#
+# Migration from multicompany
+#
+MultientityMigration=Migration from multicompany
+MultientityMigrationHelp=Copies the entities, sharings, referent entities, extrafields, options and rights of the multicompany module into this module, with the same entity ids. The data of multicompany is kept. The check below writes nothing. For a production instance, prefer the command line: scripts/migrate_from_multicompany.php.
+MultientityMigrationRun=Run the migration
+MultientityMigrationConfirm=The migration disables multicompany and writes the data of multientity. Make a backup of the database before.
+MultientityMigrationBackupDone=I made a backup of the database
+MultientityMigrationKeepTable=Keep the table llx_entity of multicompany (do not replace it by a view)
+MultientityMigrationBackupRequired=Confirm the backup of the database to run the migration
+MultientityMigrationDone=Migration done
+MultientityMigrationFailed=Migration failed, see the report
+MultientityMigrationLog=Report saved in %s
