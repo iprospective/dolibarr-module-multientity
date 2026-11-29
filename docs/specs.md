@@ -1,6 +1,6 @@
 # Module `multientity` — compte-rendu des spécifications
 
-Document de travail pour la revue d'équipe, avant tout développement (version du 2026-11-29).
+Document de travail pour la revue d'équipe, avant tout développement (version du 2026-11-29). Le cahier des charges détaillé, lot par lot, est ici : [cdc.html](cdc.html).
 
 ## 1. Objectif
 
@@ -130,3 +130,32 @@ Chaque lot est livré avec ses tests automatiques (PHPUnit) et un protocole de r
 | Q012 | Valider la définition de la parité complète (§ 3). |
 | Q013 | Le patch du cœur doit-il aussi neutraliser le chargement en dur de l'objet du module et les réglages `MULTICOMPANY_*` ? (Sans cela, `multientity` ne peut pas se brancher.) |
 | — | Upstream : faut-il présenter la démarche à l'équipe Dolibarr avant d'ouvrir les PR `isMultiEntity()` ? Le patch touche 157 fichiers, et l'auteur de multicompany est un mainteneur du cœur. |
+
+## 8. Résultats de l'analyse détaillée
+
+Le cahier des charges lot par lot est publié à part : [cdc.html](cdc.html) (schémas des tables, matrice de partage des ~141 éléments, une soixantaine de critères d'acceptation). Principaux constats :
+
+1. **Le cœur lit la table `llx_entity` en dur**, sans passer par le module, à 5 endroits (sélecteurs d'utilisateurs et de groupes, jetons d'API, script de réparation). Si `multientity` n'a que ses propres tables, ces écrans tombent en erreur SQL. À trancher (Q016).
+2. **La 8.0.3 sert de spec, pas de code de référence.** Le snapshot ne s'exécute pas tel quel, et plusieurs de ses comportements ne respectent pas les règles de sécurité actuelles de Dolibarr. Le module les réécrit.
+3. **Le contrat du cœur v25 dépasse la 8.0.3** : `getEntity()` reçoit l'objet courant, `setEntity()` est appelé à 16 créations d'objets, `getEntitiesList()` prend 3 paramètres, l'entité référente est lue 14 fois, et le hook `loadDictionaryCache` n'existe qu'en v25.
+4. **Le patch neutre L1 couvre plus que `isModEnabled('multicompany')`** : l'instanciation de l'objet multi-entité, 3 tests `MAIN_MODULE_MULTICOMPANY` (dont la création des répertoires de données par entité), `$conf->multicompany->transverse_mode`. Le module doit aussi charger les tables `*_perentity` du cœur (PMP et codes comptables par entité).
+5. **Constantes (proposition C006)** : garder le préfixe `MULTICOMPANY_` pour les 8 constantes lues par le cœur (109 lectures), et `MULTIENTITY_` pour toutes les autres.
+
+Nouvelles questions à trancher :
+
+| # | Question |
+|---|---|
+| Q016 | Table `llx_entity` : retirer les jointures du cœur dans le patch L1, créer une vue, ou garder la table ? |
+| Q017 | Sens exact des 3 paramètres de `getEntitiesList()`. |
+| Q018 | Numéro du module : plage interne, ou id réservé sur le wiki Dolibarr pour un module public ? |
+| Q019 | Usage réel de la table de rattachement tiers ↔ entité de la 8.0.3. |
+| Q020 | Bascule d'entité sans utilisateur (notification de paiement Stripe) : comportement attendu. |
+| Q021 | Connexion externe (LDAP, SSO, API) : le cœur relit-il l'entité choisie ? |
+| Q022 | Droits « objets partagés » : les étendre à toutes les familles partageables ? |
+| Q023 | Porter le hook `loadDictionaryCache` en 18.0, ou partage des dictionnaires dégradé avant la v25 ? |
+| Q024 | Constantes héritées de l'entité référente : lesquelles, avec quelle priorité ? |
+| Q025 | Action de masse « changer d'entité » sur les listes : dans le périmètre ? |
+| Q026 | API REST : lecture seule, ou gestion complète des entités ? |
+| Q027 | Obtenir une base réelle avec un multicompany récent, condition d'une migration sûre. |
+
+Risques principaux : refus ou retard du patch L1 en amont ; fuite de données entre sociétés si `getEntity()` est mal configuré (règle retenue : un élément inconnu n'est jamais partagé) ; migration d'une base de production.

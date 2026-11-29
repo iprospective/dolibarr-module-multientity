@@ -11,7 +11,7 @@ import re
 
 DOCS = pathlib.Path(__file__).resolve().parent
 SITE = DOCS / "site"
-PAGES = {"specs.md": "index.html"}
+PAGES = {"specs.md": "index.html", "CDC.md": "cdc.html"}
 
 CSS = """body{font:16px/1.55 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#1f2328}
 h1,h2,h3{line-height:1.25}h2{border-bottom:1px solid #d0d7de;padding-bottom:.3rem;margin-top:2rem}
