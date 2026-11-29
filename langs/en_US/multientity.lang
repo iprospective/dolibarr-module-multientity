@@ -50,6 +50,8 @@ MultientityHideLoginCombobox = Hide the entity combo on the login page
 MultientityTemplateEntity = Entity whose setup is copied to a new entity
 MultientityRememberLastEntity = Remember the last entity used (cookie) and preselect it at login
 MultientityNoTitleSuffix = Do not add the label of the current entity to the title of the pages
+MultientityEntityInExport = Add the entity to the exports of shared data
+MultientityExportAccountingDocAllEntities = Allow the export of the accounting documents of all the accessible entities
 MultientityForceEntity = Entity preselected at login
 MultientityForceEntityHelp = Preselected in the login combo. Without combo, users who can access several entities arrive in this one when they can.
 MultientityLoginModeHelp = The entity combo is hidden: users must log in with the authentication mode of the module, set in conf.php with <b>$dolibarr_main_authentication = 'multientity,dolibarr';</b>. They then arrive in their own entity.

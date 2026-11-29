@@ -87,6 +87,8 @@ $switches = array(
 	'MULTIENTITY_HIDE_LOGIN_COMBOBOX' => 'MultientityHideLoginCombobox',
 	'MULTIENTITY_REMEMBER_LAST_ENTITY' => 'MultientityRememberLastEntity',
 	'MULTIENTITY_NO_TITLE_SUFFIX' => 'MultientityNoTitleSuffix',
+	'MULTICOMPANY_ENTITY_IN_EXPORT_IF_SHARED' => 'MultientityEntityInExport',
+	'MULTICOMPANY_ALLOW_EXPORT_ACCOUNTING_DOC_FOR_ALL_ENTITIES' => 'MultientityExportAccountingDocAllEntities',
 );
 $dictmodes = array(MultientitySharing::DICT_MODE_OWN, MultientitySharing::DICT_MODE_MASTER, MultientitySharing::DICT_MODE_OWN_MASTER);
 
