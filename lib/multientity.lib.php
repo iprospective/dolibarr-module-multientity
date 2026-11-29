@@ -1,6 +1,5 @@
 <?php
 /* Copyright (C) 2026 iProspective <contact@iprospective.fr>
- * Copyright (C) 2025       Frédéric France         <frederic.france@free.fr>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,68 +18,86 @@
 /**
  * \file    multientity/lib/multientity.lib.php
  * \ingroup multientity
- * \brief   Library files with common functions for Multientity
+ * \brief   Library of the multientity module (tabs, access checks)
  */
 
 /**
- * Prepare admin pages header
+ * Tabs of the setup pages of the module
  *
- * @return array<array{string,string,string}>
+ * @return	array<int,array{0:string,1:string,2:string}>	Tabs
  */
 function multientityAdminPrepareHead()
 {
 	global $langs, $conf;
-
-	// global $db;
-	// $extrafields = new ExtraFields($db);
-	// $extrafields->fetch_name_optionals_label('entity');
 
 	$langs->load("multientity@multientity");
 
 	$h = 0;
 	$head = array();
 
-	$head[$h][0] = dolBuildUrl(dol_buildpath("/multientity/admin/setup.php", 1));
+	$head[$h][0] = dol_buildpath("/multientity/admin/setup.php", 1);
 	$head[$h][1] = $langs->trans("Settings");
 	$head[$h][2] = 'settings';
 	$h++;
 
-	/*
-	$head[$h][0] = dolBuildUrl(dol_buildpath("/multientity/admin/entity_extrafields.php", 1));
+	$head[$h][0] = dol_buildpath("/multientity/admin/entity_extrafields.php", 1);
 	$head[$h][1] = $langs->trans("ExtraFields");
-	$nbExtrafields = (isset($extrafields->attributes['entity']['label']) && is_countable($extrafields->attributes['entity']['label'])) ? count($extrafields->attributes['entity']['label']) : 0;
-	if ($nbExtrafields > 0) {
-		$head[$h][1] .= '<span class="badge marginleftonlyshort">' . $nbExtrafields . '</span>';
-	}
 	$head[$h][2] = 'entity_extrafields';
 	$h++;
 
-	$head[$h][0] = dolBuildUrl(dol_buildpath("/multientity/admin/entityline_extrafields.php", 1));
-	$head[$h][1] = $langs->trans("ExtraFieldsLines");
-	$nbExtrafields = (isset($extrafields->attributes['entityline']['label']) && is_countable($extrafields->attributes['entityline']['label'])) ? count($extrafields->attributes['entity']['label']) : 0;
-	if ($nbExtrafields > 0) {
-		$head[$h][1] .= '<span class="badge marginleftonlyshort">' . $nbExtrafields . '</span>';
-	}
-	$head[$h][2] = 'entity_extrafieldsline';
-	$h++;
-	*/
-
-	$head[$h][0] = dolBuildUrl(dol_buildpath("/multientity/admin/about.php", 1));
+	$head[$h][0] = dol_buildpath("/multientity/admin/about.php", 1);
 	$head[$h][1] = $langs->trans("About");
 	$head[$h][2] = 'about';
 	$h++;
 
-	// Show more tabs from modules
-	// Entries must be declared in modules descriptor with line
-	//$this->tabs = array(
-	//	'entity:+tabname:Title:@multientity:/multientity/mypage.php?id=__ID__'
-	//); // to add new tab
-	//$this->tabs = array(
-	//	'entity:-tabname:Title:@multientity:/multientity/mypage.php?id=__ID__'
-	//); // to remove a tab
 	complete_head_from_modules($conf, $langs, null, $head, $h, 'multientity@multientity');
-
 	complete_head_from_modules($conf, $langs, null, $head, $h, 'multientity@multientity', 'remove');
 
 	return $head;
+}
+
+/**
+ * Tabs of the entity card
+ *
+ * @param	MultientityEntity	$object		Entity
+ * @return	array<int,array{0:string,1:string,2:string}>	Tabs
+ */
+function multientityEntityPrepareHead($object)
+{
+	global $langs, $conf;
+
+	$langs->load("multientity@multientity");
+
+	$h = 0;
+	$head = array();
+
+	$head[$h][0] = dol_buildpath("/multientity/entity_card.php", 1).'?id='.((int) $object->id);
+	$head[$h][1] = $langs->trans("MultientityEntity");
+	$head[$h][2] = 'card';
+	$h++;
+
+	$head[$h][0] = dol_buildpath("/multientity/entity_card.php", 1).'?id='.((int) $object->id).'&tab=sharing';
+	$head[$h][1] = $langs->trans("MultientitySharings");
+	$head[$h][2] = 'sharing';
+	$h++;
+
+	complete_head_from_modules($conf, $langs, $object, $head, $h, 'multientity_entity@multientity');
+	complete_head_from_modules($conf, $langs, $object, $head, $h, 'multientity_entity@multientity', 'remove');
+
+	return $head;
+}
+
+/**
+ * Can the user manage the entities: superadmin and the right of the module
+ *
+ * @param	User	$user		User
+ * @param	string	$action		'read', 'write' or 'delete'
+ * @return	bool				True if allowed
+ */
+function multientityUserCanManage($user, $action = 'read')
+{
+	if (!is_object($user) || empty($user->admin) || !empty($user->entity)) {
+		return false;
+	}
+	return (bool) $user->hasRight('multientity', 'entity', $action);
 }

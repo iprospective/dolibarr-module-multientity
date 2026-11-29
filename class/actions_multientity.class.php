@@ -1,7 +1,5 @@
 <?php
-/* Copyright (C) 2023		Laurent Destailleur			<eldy@users.sourceforge.net>
- * Copyright (C) 2026 iProspective <contact@iprospective.fr>
- * Copyright (C) 2026       Frédéric France         <frederic.france@free.fr>
+/* Copyright (C) 2026 iProspective <contact@iprospective.fr>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -20,20 +18,22 @@
 /**
  * \file    multientity/class/actions_multientity.class.php
  * \ingroup multientity
- * \brief   Example hook overload.
+ * \brief   Multi-entity object ($mc) called by the core, and hook class of the module
  *
- * TODO: Write detailed description here.
+ * The core instantiates this class as global $mc when the module is enabled, then calls
+ * setValues() at each configuration load and getEntity() for each SQL filter on entity.
+ * getEntity() runs no SQL query: everything is computed by setValues() (2 queries at most).
  */
 
-require_once DOL_DOCUMENT_ROOT.'/core/class/commonhookactions.class.php';
+dol_include_once('/multientity/class/multientitysharing.class.php');
 
 /**
  * Class ActionsMultientity
  */
-class ActionsMultientity extends CommonHookActions
+class ActionsMultientity
 {
 	/**
-	 * @var DoliDB Database handler.
+	 * @var DoliDB Database handler, shared with the core
 	 */
 	public $db;
 
@@ -47,27 +47,103 @@ class ActionsMultientity extends CommonHookActions
 	 */
 	public $errors = array();
 
-
 	/**
-	 * @var mixed[] Hook results. Propagated to $hookmanager->resArray for later reuse
+	 * @var mixed[] Hook results
 	 */
 	public $results = array();
 
 	/**
-	 * @var ?string String displayed by executeHook() immediately after return
+	 * @var string String displayed by executeHook() immediately after return
 	 */
 	public $resprints;
 
 	/**
-	 * @var int		Priority of hook (50 is used if value is not defined)
+	 * @var int Hook priority
 	 */
 	public $priority;
 
+	/**
+	 * @var int Id of the entity loaded by getInfo()
+	 */
+	public $id = 0;
 
 	/**
-	 * Constructor
+	 * @var string Label of the entity loaded by getInfo()
+	 */
+	public $label = '';
+
+	/**
+	 * @var string Description of the entity loaded by getInfo()
+	 */
+	public $description = '';
+
+	/**
+	 * @var int Active flag of the entity loaded by getInfo()
+	 */
+	public $active = 0;
+
+	/**
+	 * @var int Visible flag of the entity loaded by getInfo()
+	 */
+	public $visible = 0;
+
+	/**
+	 * @var int Country id of the entity loaded by getInfo()
+	 */
+	public $country_id = 0;
+
+	/**
+	 * @var string Country code of the entity loaded by getInfo()
+	 */
+	public $country_code = '';
+
+	/**
+	 * @var string Currency code of the entity loaded by getInfo()
+	 */
+	public $currency_code = '';
+
+	/**
+	 * @var string Language code of the entity loaded by getInfo()
+	 */
+	public $language_code = '';
+
+	/**
+	 * For each enabled family, ids of the active entities visible from the current one (current excluded).
+	 * Key 'referent' holds the id of the referent entity, if any (read by the core).
 	 *
-	 *  @param	DoliDB	$db      Database handler
+	 * @var array<string,int[]|int>
+	 */
+	public $sharings = array();
+
+	/**
+	 * For each enabled family or numbering group, the list returned by getEntity() (current entity included)
+	 *
+	 * @var array<string,string>
+	 */
+	public $entities = array();
+
+	/**
+	 * @var int|null Id of the referent entity of the current entity
+	 */
+	public $referent = null;
+
+	/**
+	 * @var int Entity for which setValues() was run
+	 */
+	public $loadedentity = 0;
+
+	/**
+	 * Cache of all entities, loaded once per request: id => row
+	 *
+	 * @var array<int,array{id:int,label:string,description:string,active:int,visible:int,position:int,referent:int}>|null
+	 */
+	private $entitycache = null;
+
+
+	/**
+	 * Constructor. Runs no query.
+	 *
+	 * @param	DoliDB	$db		Database handler
 	 */
 	public function __construct($db)
 	{
@@ -76,306 +152,535 @@ class ActionsMultientity extends CommonHookActions
 
 
 	/**
-	 * Execute action
+	 * Load (once per request) the list of all entities
 	 *
-	 * @param	array<string,mixed>	$parameters	Array of parameters
-	 * @param	CommonObject		$object		The object to process (an invoice if you are in invoice module, a propale in propale's module, etc...)
-	 * @param	string				$action		'add', 'update', 'view'
-	 * @return	int								Return integer <0 if KO,
-	 *                           				=0 if OK but we want to process standard actions too,
-	 *											>0 if OK and we want to replace standard actions.
+	 * @param	bool	$force	Force reload
+	 * @return	array<int,array{id:int,label:string,description:string,active:int,visible:int,position:int,referent:int}>	Entities by id
 	 */
-	public function getNomUrl($parameters, &$object, &$action)
+	public function loadEntities($force = false)
 	{
-		global $db, $langs, $conf, $user;
-		$this->resprints = '';
-		return 0;
+		if ($this->entitycache !== null && !$force) {
+			return $this->entitycache;
+		}
+		$this->entitycache = array();
+
+		$sql = "SELECT rowid, label, description, active, visible, position, fk_entity_referent";
+		$sql .= " FROM ".$this->db->prefix()."multientity_entity";
+		$sql .= " ORDER BY position DESC, rowid ASC";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			dol_syslog(get_class($this)."::loadEntities ".$this->error, LOG_ERR);
+			return $this->entitycache;
+		}
+		while ($obj = $this->db->fetch_object($resql)) {
+			$this->entitycache[(int) $obj->rowid] = array(
+				'id' => (int) $obj->rowid,
+				'label' => (string) $obj->label,
+				'description' => (string) $obj->description,
+				'active' => (int) $obj->active,
+				'visible' => (int) $obj->visible,
+				'position' => (int) $obj->position,
+				'referent' => (int) $obj->fk_entity_referent,
+			);
+		}
+		$this->db->free($resql);
+
+		return $this->entitycache;
 	}
 
 	/**
-	 * Overload the doActions function : replacing the parent's function with the one below
+	 * Forget the cached entities and sharings (to call after any change of entities or sharings)
 	 *
-	 * @param	array<string,mixed>	$parameters		Hook metadata (context, etc...)
-	 * @param	CommonObject		$object			The object to process (an invoice if you are in invoice module, a propale in propale's module, etc...)
-	 * @param	?string				$action			Current action (if set). Generally create or edit or null
-	 * @param	HookManager			$hookmanager	Hook manager propagated to allow calling another hook
-	 * @return	int									Return integer < 0 on error, 0 on success, 1 to replace standard code
+	 * @return	void
 	 */
-	public function doActions($parameters, &$object, &$action, $hookmanager)
+	public function clearCache()
 	{
-		$error = 0; // Error counter
-
-		/* print_r($parameters); print_r($object); echo "action: " . $action; */
-		if (in_array($parameters['currentcontext'], array('somecontext1', 'somecontext2'))) {	    // do something only for the context 'somecontext1' or 'somecontext2'
-			// Do what you want here...
-			// You can for example load and use call global vars like $fieldstosearchall to overwrite them, or update the database depending on $action and GETPOST values.
-
-			if (!$error) {
-				$this->results = array('myreturn' => 999);
-				$this->resprints = 'A text to show';
-				return 0; // or return 1 to replace standard code
-			} else {
-				$this->errors[] = 'Error message';
-				return -1;
-			}
-		}
-
-		return 0;
+		$this->entitycache = null;
+		$this->loadedentity = 0;
 	}
 
-
 	/**
-	 * Overload the doMassActions function : replacing the parent's function with the one below
+	 * Load the multi-entity state of the current entity. Called by the core at the end of Conf::setValues().
+	 * Reloads everything: no state of a previous entity is kept.
 	 *
-	 * @param	array<string,mixed>	$parameters		Hook metadata (context, etc...)
-	 * @param	CommonObject		$object			The object to process (an invoice if you are in invoice module, a propale in propale's module, etc...)
-	 * @param	?string				$action			Current action (if set). Generally create or edit or null
-	 * @param	HookManager			$hookmanager	Hook manager propagated to allow calling another hook
-	 * @return	int									Return integer < 0 on error, 0 on success, 1 to replace standard code
+	 * @param	Conf	$conf	Configuration object of the core
+	 * @return	void
 	 */
-	public function doMassActions($parameters, &$object, &$action, $hookmanager)
+	public function setValues($conf)
 	{
-		global $conf, $user, $langs;
+		$current = (int) $conf->entity;
 
-		$error = 0; // Error counter
+		$this->sharings = array();
+		$this->entities = array();
+		$this->referent = null;
+		$this->loadedentity = $current;
 
-		/* print_r($parameters); print_r($object); echo "action: " . $action; */
-		if (in_array($parameters['currentcontext'], array('somecontext1', 'somecontext2'))) {		// do something only for the context 'somecontext1' or 'somecontext2'
-			// @phan-suppress-next-line PhanPluginEmptyStatementForeachLoop
-			foreach ($parameters['toselect'] as $objectid) {
-				// Do action on each object id
-			}
-
-			if (!$error) {
-				$this->results = array('myreturn' => 999);
-				$this->resprints = 'A text to show';
-				return 0; // or return 1 to replace standard code
-			} else {
-				$this->errors[] = 'Error message';
-				return -1;
-			}
+		$entities = $this->loadEntities();
+		if (!empty($entities[$current]['referent']) && $entities[$current]['referent'] != $current) {
+			$this->referent = (int) $entities[$current]['referent'];
+			$this->sharings['referent'] = $this->referent;
 		}
 
-		return 0;
+		// Transverse mode, as read by some pages of the core
+		if (!isset($conf->multicompany) || !is_object($conf->multicompany)) {
+			$conf->multicompany = new stdClass();
+		}
+		$conf->multicompany->transverse_mode = getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE');
+
+		if (!getDolGlobalString(MultientitySharing::GLOBAL_CONSTANT)) {
+			return;
+		}
+
+		$shared = array();
+		$sql = "SELECT s.family, s.fk_entity_shared";
+		$sql .= " FROM ".$this->db->prefix()."multientity_sharing as s";
+		$sql .= " INNER JOIN ".$this->db->prefix()."multientity_entity as e ON e.rowid = s.fk_entity_shared AND e.active = 1";
+		$sql .= " WHERE s.fk_entity = ".((int) $current);
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			dol_syslog(get_class($this)."::setValues ".$this->error, LOG_ERR);
+			return;
+		}
+		while ($obj = $this->db->fetch_object($resql)) {
+			$shared[(string) $obj->family][] = (int) $obj->fk_entity_shared;
+		}
+		$this->db->free($resql);
+
+		$this->computeSharings($current, $shared);
 	}
 
+	/**
+	 * Compute sharings and entities from the raw sharing rows of the current entity
+	 *
+	 * @param	int		$current	Current entity
+	 * @param	array<string,int[]>	$shared		Family => ids of active shared entities
+	 * @return	void
+	 */
+	public function computeSharings($current, $shared)
+	{
+		foreach (MultientitySharing::$families as $family => $def) {
+			if (empty($shared[$family]) || !MultientitySharing::isFamilyEnabled($family)) {
+				continue;
+			}
+			$ids = array_values(array_diff(array_unique(array_map('intval', $shared[$family])), array($current)));
+			sort($ids);
+			if (empty($ids)) {
+				continue;
+			}
+			$this->sharings[$family] = $ids;
+			$this->entities[$family] = MultientitySharing::idList(array_merge($ids, array($current)));
+		}
+		foreach (MultientitySharing::$numberings as $group => $def) {
+			if (empty($shared[$group]) || !MultientitySharing::isNumberingEnabled($group)) {
+				continue;
+			}
+			$this->entities[$group] = MultientitySharing::idList(array_merge($shared[$group], array($current)));
+		}
+	}
 
 	/**
-	 * Overload the addMoreMassActions function : replacing the parent's function with the one below
+	 * Return the list of entities to use in a SQL filter "entity IN (...)". Runs no SQL query.
 	 *
-	 * @param	array<string,mixed>	$parameters     Hook metadata (context, etc...)
-	 * @param	CommonObject		$object         The object to process (an invoice if you are in invoice module, a propale in propale's module, etc...)
-	 * @param	?string				$action			Current action (if set). Generally create or edit or null
-	 * @param	HookManager			$hookmanager	Hook manager propagated to allow calling another hook
-	 * @return	int									Return integer < 0 on error, 0 on success, 1 to replace standard code
+	 * @param	string				$element		Element (table or object element name)
+	 * @param	int					$shared			0 = current entity only, 1 = with the shared entities
+	 * @param	CommonObject|null	$currentobject	Object for which the list is computed (numbering)
+	 * @return	string								Comma separated list of entity ids, never empty
 	 */
-	public function addMoreMassActions($parameters, &$object, &$action, $hookmanager)
+	public function getEntity($element, $shared = 1, $currentobject = null)
 	{
-		global $langs;
+		global $conf;
 
-		$error = 0; // Error counter
-		$disabled = 1;
-
-		/* print_r($parameters); print_r($object); echo "action: " . $action; */
-		if (in_array($parameters['currentcontext'], array('somecontext1', 'somecontext2'))) {		// do something only for the context 'somecontext1' or 'somecontext2'
-			$this->resprints = '<option value="0"'.($disabled ? ' disabled="disabled"' : '').'>'.$langs->trans("MultientityMassAction").'</option>';
+		$current = (int) $conf->entity;
+		if ($this->loadedentity != $current) {
+			$this->setValues($conf);
 		}
 
-		if (!$error) {
-			return 0; // or return 1 to replace standard code
-		} else {
-			$this->errors[] = 'Error message';
+		$class = MultientitySharing::classifyElement($element);
+
+		if ($class['type'] === MultientitySharing::TYPE_ADDZERO) {
+			if (getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE') && in_array($class['key'], array('user', 'usergroup'), true)) {
+				return '0,1';
+			}
+			return '0,'.$current;
+		}
+
+		if ($class['type'] === MultientitySharing::TYPE_DICTIONARY) {
+			$mode = MultientitySharing::getDictionaryMode($class['key']);
+			if ($mode === MultientitySharing::DICT_MODE_MASTER) {
+				return '1';
+			}
+			if ($mode === MultientitySharing::DICT_MODE_OWN_MASTER) {
+				return MultientitySharing::idList(array(1, $current));
+			}
+			return (string) $current;
+		}
+
+		if (empty($shared)) {
+			return (string) $current;
+		}
+
+		// Numbering groups and families: only what setValues() loaded for the current entity.
+		// $currentobject can never widen the list to an entity that is not shared with the current one.
+		if (isset($this->entities[$class['key']]) && in_array($class['type'], array(MultientitySharing::TYPE_NUMBERING, MultientitySharing::TYPE_FAMILY), true)) {
+			return $this->entities[$class['key']];
+		}
+
+		return (string) $current;
+	}
+
+	/**
+	 * Return the entity to write when an object is created
+	 *
+	 * @param	CommonObject	$currentobject	Object being created
+	 * @return	int								Entity id
+	 */
+	public function setEntity($currentobject)
+	{
+		global $conf, $user;
+
+		$current = (int) $conf->entity;
+		if (!is_object($currentobject)) {
+			return $current;
+		}
+		if (!empty($currentobject->id) && !empty($currentobject->entity)) {
+			return (int) $currentobject->entity;
+		}
+
+		$wanted = (empty($currentobject->entity) ? 0 : (int) $currentobject->entity);
+		if ($wanted <= 0 || $wanted == $current) {
+			return $current;
+		}
+
+		// An explicit other entity is accepted only if active, allowed for the user and shared with the current entity
+		$family = MultientitySharing::getFamilyOfElement(empty($currentobject->element) ? '' : $currentobject->element);
+		if ($family === '' || empty($this->sharings[$family]) || !in_array($wanted, $this->sharings[$family], true)) {
+			return $current;
+		}
+		if (!is_object($user) || empty($user->id) || $this->checkRight((int) $user->id, $wanted) <= 0) {
+			return $current;
+		}
+
+		return $wanted;
+	}
+
+	/**
+	 * Load into this object the properties of an entity
+	 *
+	 * @param	int		$id		Entity id
+	 * @return	int				1 if found, 0 if not found, -1 on SQL error
+	 */
+	public function getInfo($id)
+	{
+		$this->id = 0;
+		$this->label = '';
+		$this->description = '';
+		$this->active = 0;
+		$this->visible = 0;
+		$this->country_id = 0;
+		$this->country_code = '';
+		$this->currency_code = '';
+		$this->language_code = '';
+
+		$entities = $this->loadEntities();
+		if ($this->error && empty($entities)) {
 			return -1;
 		}
-	}
-
-
-
-	/**
-	 * Execute action before PDF (document) creation
-	 *
-	 * @param	array<string,mixed>	$parameters	Array of parameters
-	 * @param	CommonObject		$object		Object output on PDF
-	 * @param	string				$action		'add', 'update', 'view'
-	 * @return	int								Return integer <0 if KO,
-	 *											=0 if OK but we want to process standard actions too,
-	 *											>0 if OK and we want to replace standard actions.
-	 */
-	public function beforePDFCreation($parameters, &$object, &$action)
-	{
-		global $conf, $user, $langs;
-		global $hookmanager;
-
-		$outputlangs = $langs;
-
-		$ret = 0;
-		$deltemp = array();
-		dol_syslog(get_class($this).'::executeHooks action='.$action);
-
-		/* print_r($parameters); print_r($object); echo "action: " . $action; */
-		// @phan-suppress-next-line PhanPluginEmptyStatementIf
-		if (in_array($parameters['currentcontext'], array('somecontext1', 'somecontext2'))) {
-			// do something only for the context 'somecontext1' or 'somecontext2'
-		}
-
-		return $ret;
-	}
-
-	/**
-	 * Execute action after PDF (document) creation
-	 *
-	 * @param	array<string,mixed>	$parameters	Array of parameters
-	 * @param	CommonDocGenerator	$pdfhandler	PDF builder handler
-	 * @param	string				$action		'add', 'update', 'view'
-	 * @return	int								Return integer <0 if KO,
-	 * 											=0 if OK but we want to process standard actions too,
-	 *											>0 if OK and we want to replace standard actions.
-	 */
-	public function afterPDFCreation($parameters, &$pdfhandler, &$action)
-	{
-		global $conf, $user, $langs;
-		global $hookmanager;
-
-		$outputlangs = $langs;
-
-		$ret = 0;
-		$deltemp = array();
-		dol_syslog(get_class($this).'::executeHooks action='.$action);
-
-		/* print_r($parameters); print_r($object); echo "action: " . $action; */
-		// @phan-suppress-next-line PhanPluginEmptyStatementIf
-		if (in_array($parameters['currentcontext'], array('somecontext1', 'somecontext2'))) {
-			// do something only for the context 'somecontext1' or 'somecontext2'
-		}
-
-		return $ret;
-	}
-
-
-
-	/**
-	 * Overload the loadDataForCustomReports function : returns data to complete the customreport tool
-	 *
-	 * @param	array<string,mixed>	$parameters		Hook metadata (context, etc...)
-	 * @param	?string				$action 		Current action (if set). Generally create or edit or null
-	 * @param	HookManager			$hookmanager    Hook manager propagated to allow calling another hook
-	 * @return	int									Return integer < 0 on error, 0 on success, 1 to replace standard code
-	 */
-	public function loadDataForCustomReports($parameters, &$action, $hookmanager)
-	{
-		global $langs;
-
-		$langs->load("multientity@multientity");
-
-		$this->results = array();
-
-		$head = array();
-		$h = 0;
-
-		if ($parameters['tabfamily'] == 'multientity') {
-			$head[$h][0] = dol_buildpath('/multientity/multientityindex.php', 1);
-			$head[$h][1] = $langs->trans("Home");
-			$head[$h][2] = 'home';
-			$h++;
-
-			$this->results['title'] = $langs->trans("Multientity");
-			$this->results['picto'] = 'multientity@multientity';
-		}
-
-		$head[$h][0] = 'customreports.php?objecttype='.$parameters['objecttype'].(empty($parameters['tabfamily']) ? '' : '&tabfamily='.$parameters['tabfamily']);
-		$head[$h][1] = $langs->trans("CustomReports");
-		$head[$h][2] = 'customreports';
-
-		$this->results['head'] = $head;
-
-		$arrayoftypes = array();
-		//$arrayoftypes['multientity_entity'] = array('label' => 'Entity', 'picto'=>'entity@multientity', 'ObjectClassName' => 'Entity', 'enabled' => isModEnabled('multientity'), 'ClassPath' => "/multientity/class/entity.class.php", 'langs'=>'multientity@multientity')
-
-		$this->results['arrayoftype'] = $arrayoftypes;
-
-		return 0;
-	}
-
-
-
-	/**
-	 * Execute action completeTabsHead
-	 *
-	 * @param	array<string,mixed>	$parameters		Array of parameters
-	 * @param	CommonObject		$object			The object to process (an invoice if you are in invoice module, a propale in propale's module, etc...)
-	 * @param	string				$action			'add', 'update', 'view'
-	 * @param	HookManager			$hookmanager	Hookmanager
-	 * @return	int									Return integer <0 if KO,
-	 *												=0 if OK but we want to process standard actions too,
-	 *												>0 if OK and we want to replace standard actions.
-	 */
-	public function completeTabsHead(&$parameters, &$object, &$action, $hookmanager)
-	{
-		global $langs, $conf, $user;
-
-		if (!isset($parameters['object']->element)) {
+		$id = (int) $id;
+		if (empty($entities[$id])) {
 			return 0;
 		}
-		if ($parameters['mode'] == 'remove') {
-			// used to make some tabs removed
-			return 0;
-		} elseif ($parameters['mode'] == 'add') {
-			$langs->load('multientity@multientity');
-			// used when we want to add some tabs
-			$counter = count($parameters['head']);
-			$element = $parameters['object']->element;
-			$id = $parameters['object']->id;
-			// check the tab type like member_stats where it should not appear
-			// if (in_array($element, ['societe', 'member', 'contrat', 'fichinter', 'project', 'propal', 'commande', 'facture', 'order_supplier', 'invoice_supplier'])) {
-			if (in_array($element, ['context1', 'context2'])) {
-				$datacount = 0;
 
-				$parameters['head'][$counter][0] = dol_buildpath('/multientity/multientity_tab.php', 1) . '?id=' . $id . '&amp;module='.$element;
-				$parameters['head'][$counter][1] = $langs->trans('MultientityTab');
-				if ($datacount > 0) {
-					$parameters['head'][$counter][1] .= '<span class="badge marginleftonlyshort">' . $datacount . '</span>';
+		$this->id = $id;
+		$this->label = $entities[$id]['label'];
+		$this->description = $entities[$id]['description'];
+		$this->active = $entities[$id]['active'];
+		$this->visible = $entities[$id]['visible'];
+
+		$constants = $this->getEntityConstants($id, array('MAIN_INFO_SOCIETE_COUNTRY', 'MAIN_MONNAIE', 'MAIN_LANG_DEFAULT'));
+		if (!empty($constants['MAIN_INFO_SOCIETE_COUNTRY'])) {
+			$tmp = explode(':', $constants['MAIN_INFO_SOCIETE_COUNTRY']);
+			$this->country_id = (int) $tmp[0];
+			$this->country_code = (isset($tmp[1]) ? $tmp[1] : '');
+		}
+		$this->currency_code = (isset($constants['MAIN_MONNAIE']) ? $constants['MAIN_MONNAIE'] : '');
+		$this->language_code = (isset($constants['MAIN_LANG_DEFAULT']) ? $constants['MAIN_LANG_DEFAULT'] : '');
+
+		return 1;
+	}
+
+	/**
+	 * Read some constants of an entity (not encrypted ones)
+	 *
+	 * @param	int			$entity		Entity id
+	 * @param	string[]	$names		Constant names
+	 * @return	array<string,string>	Name => value
+	 */
+	public function getEntityConstants($entity, $names)
+	{
+		$result = array();
+		if (empty($names)) {
+			return $result;
+		}
+		$quoted = array();
+		foreach ($names as $name) {
+			$quoted[] = "'".$this->db->escape($name)."'";
+		}
+		$sql = "SELECT name, value FROM ".$this->db->prefix()."const";
+		$sql .= " WHERE entity = ".((int) $entity)." AND name IN (".implode(',', $quoted).")";
+		$resql = $this->db->query($sql);
+		if ($resql) {
+			while ($obj = $this->db->fetch_object($resql)) {
+				$result[(string) $obj->name] = (string) $obj->value;
+			}
+			$this->db->free($resql);
+		}
+		return $result;
+	}
+
+	/**
+	 * Is a user a superadmin (admin of all entities)
+	 *
+	 * @param	User|stdClass	$u	User
+	 * @return	bool				True if superadmin
+	 */
+	public static function isSuperAdmin($u)
+	{
+		return (is_object($u) && !empty($u->admin) && empty($u->entity));
+	}
+
+	/**
+	 * Return the list of entities: id => label
+	 *
+	 * @param	string|bool	$login		If not empty, only the entities the current user (or this login) can log into
+	 * @param	bool		$exclude	If true, exclude the current entity
+	 * @param	bool		$onlyactive	If true, only active entities; else disabled and hidden ones get a suffix
+	 * @return	array<int,string>		Entities
+	 */
+	public function getEntitiesList($login = false, $exclude = false, $onlyactive = false)
+	{
+		global $conf, $langs, $user;
+
+		$userid = 0;
+		if (!empty($login)) {
+			if (is_string($login) && is_object($user) && !empty($user->login) && $user->login !== $login) {
+				$userid = $this->getUserIdByLogin($login);
+			} elseif (is_object($user) && !empty($user->id)) {
+				$userid = (int) $user->id;
+			}
+		}
+
+		$result = array();
+		foreach ($this->loadEntities() as $id => $entity) {
+			if ($onlyactive && empty($entity['active'])) {
+				continue;
+			}
+			if ($exclude && $id == $conf->entity) {
+				continue;
+			}
+			if (!empty($login) && ($userid <= 0 || $this->checkRight($userid, $id) <= 0)) {
+				continue;
+			}
+			$label = $entity['label'];
+			if (!$onlyactive) {
+				if (empty($entity['active'])) {
+					$label .= ' ('.$langs->trans('Disabled').')';
+				} elseif (empty($entity['visible'])) {
+					$label .= ' ('.$langs->trans('Hidden').')';
 				}
-				$parameters['head'][$counter][2] = 'multientityemails';
-				$counter++;
 			}
-			if ($counter > 0 && (int) DOL_VERSION < 14) {  // @phpstan-ignore-line
-				$this->results = $parameters['head'];
-				// return 1 to replace standard code
-				return 1;
-			} else {
-				// From V14 onwards, $parameters['head'] is modifiable by reference
-				return 0;
-			}
-		} else {
-			// Bad value for $parameters['mode']
-			return -1;
+			$result[$id] = $label;
 		}
+
+		return $result;
 	}
 
+	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
+	/**
+	 * Return a HTML combo of the entities
+	 *
+	 * @param	string|int		$selected		Selected entity id
+	 * @param	string			$htmlname		Name of the HTML field
+	 * @param	string			$option			Extra attributes of the select
+	 * @param	bool			$login			True if used on the login page
+	 * @param	int[]|bool		$exclude		Entity ids to exclude
+	 * @param	bool			$emptyvalue		Add an empty choice
+	 * @param	int[]|bool		$only			Entity ids to keep
+	 * @param	string			$all			If not empty, add the choice 0 "All entities"
+	 * @param	string			$cssclass		CSS class
+	 * @return	string							HTML code
+	 */
+	public function select_entities($selected = '', $htmlname = 'entity', $option = '', $login = false, $exclude = false, $emptyvalue = false, $only = false, $all = '', $cssclass = 'minwidth200imp')
+	{
+		// phpcs:enable
+		global $langs, $user, $conf;
+
+		$superadmin = self::isSuperAdmin($user);
+		$transverse = getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE');
+
+		$options = array();
+		if ($all !== '' && $all !== false) {
+			$options[0] = $langs->trans('AllEntities');
+		}
+		foreach ($this->loadEntities() as $id => $entity) {
+			if (empty($entity['active'])) {
+				continue;
+			}
+			if (empty($entity['visible']) && !$superadmin) {
+				continue;
+			}
+			if (is_array($exclude) && in_array($id, array_map('intval', $exclude), true)) {
+				continue;
+			}
+			if (is_array($only) && !in_array($id, array_map('intval', $only), true)) {
+				continue;
+			}
+			if ($transverse && !$login && !$superadmin && is_object($user) && !empty($user->id) && $this->checkRight((int) $user->id, $id) <= 0) {
+				continue;
+			}
+			$options[$id] = $entity['label'].(empty($entity['visible']) ? ' ('.$langs->trans('Hidden').')' : '');
+		}
+
+		$out = '<select class="flat '.dol_escape_htmltag($cssclass).'" id="'.dol_escape_htmltag($htmlname).'" name="'.dol_escape_htmltag($htmlname).'"'.($option ? ' '.$option : '').'>';
+		if ($emptyvalue) {
+			$out .= '<option value="-1">&nbsp;</option>';
+		}
+		foreach ($options as $id => $label) {
+			$out .= '<option value="'.((int) $id).'"'.((string) $selected === (string) $id ? ' selected' : '').'>'.dol_escape_htmltag($label).'</option>';
+		}
+		$out .= '</select>';
+		if (!$login && !empty($conf->use_javascript_ajax)) {
+			include_once DOL_DOCUMENT_ROOT.'/core/lib/ajax.lib.php';
+			$out .= ajax_combobox($htmlname);
+		}
+
+		return $out;
+	}
 
 	/**
-	 * Overload the showLinkToObjectBlock function : add or replace array of object linkable
+	 * Find a user id from its login
 	 *
-	 * @param	array<string,mixed>	$parameters		Hook metadata (context, etc...)
-	 * @param	CommonObject		$object			The object to process (an invoice if you are in invoice module, a propale in propale's module, etc...)
-	 * @param	?string				$action			Current action (if set). Generally create or edit or null
-	 * @param	HookManager			$hookmanager	Hook manager propagated to allow calling another hook
-	 * @return	int									Return integer < 0 on error, 0 on success, 1 to replace standard code
+	 * @param	string	$login	Login
+	 * @return	int				User id, 0 if not found
 	 */
-	public function showLinkToObjectBlock($parameters, &$object, &$action, $hookmanager)
+	public function getUserIdByLogin($login)
 	{
-		global $user;
-
-		dol_include_once('/multientity/class/entity.class.php');
-
-		$entity = new Entity($this->db);
-		$this->results = array('entity@multientity' => array(
-			'enabled' => isModEnabled('multientity'),
-			'perms' => $user->hasRight('multientity', 'entity', 'read'),
-			'label' => 'LinkToEntity',
-			'sql' => "SELECT t.rowid, t.ref, t.ref as name FROM " . $this->db->prefix() . $entity->table_element. " as t".((int) $entity->ismultientitymanaged == 1 ? " WHERE t.entity IN (".getEntity($entity->element).")" : "")),);
-
-		return 0;	// 0 to add Entity to the list of linkable objects, 1 to replace the list
+		$sql = "SELECT rowid FROM ".$this->db->prefix()."user WHERE login = '".$this->db->escape($login)."'";
+		$resql = $this->db->query($sql);
+		if ($resql && ($obj = $this->db->fetch_object($resql))) {
+			return (int) $obj->rowid;
+		}
+		return 0;
 	}
-	/* Add other hook methods here... */
+
+	/**
+	 * Can a user open a session on an entity
+	 *
+	 * @param	int			$userid		User id
+	 * @param	int|string	$entity		Entity id
+	 * @return	int						1 if allowed, -1 if the entity does not exist or is disabled, -2 if refused
+	 */
+	public function checkRight($userid, $entity)
+	{
+		$entity = (int) $entity;
+		$entities = $this->loadEntities();
+		if (empty($entities[$entity]) || empty($entities[$entity]['active'])) {
+			return -1;
+		}
+
+		$sql = "SELECT rowid, admin, entity, statut FROM ".$this->db->prefix()."user WHERE rowid = ".((int) $userid);
+		$resql = $this->db->query($sql);
+		$obj = ($resql ? $this->db->fetch_object($resql) : null);
+		if (!$obj || empty($obj->statut)) {
+			return -2;
+		}
+
+		return $this->checkRightOfUser($obj, $entity);
+	}
+
+	/**
+	 * Rules 3 to 6 of checkRight(), for an already loaded user
+	 *
+	 * @param	stdClass	$obj		User row (rowid, admin, entity)
+	 * @param	int			$entity		Entity id (active)
+	 * @return	int						1 if allowed, -2 if refused
+	 */
+	public function checkRightOfUser($obj, $entity)
+	{
+		if (empty($obj->entity)) {
+			if (!empty($obj->admin)) {
+				return 1;
+			}
+			dol_syslog(get_class($this)."::checkRight user ".((int) $obj->rowid)." has entity 0 without being admin", LOG_WARNING);
+			return -2;
+		}
+
+		if (!getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE')) {
+			return ((int) $obj->entity === (int) $entity ? 1 : -2);
+		}
+
+		$sql = "SELECT COUNT(rowid) as nb FROM ".$this->db->prefix()."usergroup_user";
+		$sql .= " WHERE fk_user = ".((int) $obj->rowid)." AND entity = ".((int) $entity);
+		$resql = $this->db->query($sql);
+		$res = ($resql ? $this->db->fetch_object($resql) : null);
+
+		return (($res && (int) $res->nb > 0) ? 1 : -2);
+	}
+
+	/**
+	 * Switch the session and the configuration to another entity
+	 *
+	 * @param	int			$id			Entity id
+	 * @param	int|null	$userid		User id (default: current user)
+	 * @return	int						1 if switched, -1 if the entity is invalid, -2 if refused
+	 */
+	public function switchEntity($id, $userid = null)
+	{
+		global $conf, $user, $mysoc;
+
+		$id = (int) $id;
+		if ($userid === null && is_object($user) && !empty($user->id)) {
+			$userid = (int) $user->id;
+		}
+
+		if (empty($userid)) {
+			// Public context without session only (e.g. payment notification): no user to check
+			if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['dol_login'])) {
+				return -2;
+			}
+			$entities = $this->loadEntities();
+			if (empty($entities[$id]) || empty($entities[$id]['active'])) {
+				return -1;
+			}
+		} else {
+			$ret = $this->checkRight((int) $userid, $id);
+			if ($ret <= 0) {
+				dol_syslog(get_class($this)."::switchEntity refused user=".((int) $userid)." from=".((int) $conf->entity)." to=".$id." ret=".$ret, LOG_NOTICE);
+				return $ret;
+			}
+		}
+
+		$from = (int) $conf->entity;
+		if (session_status() === PHP_SESSION_ACTIVE) {
+			$_SESSION['dol_entity'] = $id;
+		}
+		$conf->setEntityValues($this->db, $id);
+
+		if (is_object($user) && !empty($user->id)) {
+			$user->clearrights();
+			if (method_exists($user, 'loadRights')) {
+				$user->loadRights();
+			} else {
+				$user->getrights();
+			}
+		}
+		if (is_object($mysoc) && method_exists($mysoc, 'setMysoc')) {
+			$mysoc->setMysoc($conf);
+		}
+
+		dol_syslog(get_class($this)."::switchEntity user=".((int) $userid)." from=".$from." to=".$id, LOG_INFO);
+
+		return 1;
+	}
 }

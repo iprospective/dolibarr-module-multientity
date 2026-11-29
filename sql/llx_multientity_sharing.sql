@@ -13,9 +13,13 @@
 -- You should have received a copy of the GNU General Public License
 -- along with this program.  If not, see https://www.gnu.org/licenses/.
 
-
-
-ALTER TABLE llx_multientity_entityline ADD INDEX idx_multientity_entityline_fk_entity (fk_entity);
-ALTER TABLE llx_multientity_entityline ADD INDEX idx_multientity_entityline_fk_product (fk_product);
-
-ALTER TABLE llx_multientity_entityline ADD CONSTRAINT llx_multientity_entityline_fk_entity FOREIGN KEY (fk_entity) REFERENCES llx_multientity_entity(rowid);
+-- Sharing matrix: from entity fk_entity, the objects of family "family" of entity fk_entity_shared are visible.
+-- The relation is not symmetric, except for numbering groups (written both ways by the module).
+CREATE TABLE llx_multientity_sharing(
+	rowid integer AUTO_INCREMENT PRIMARY KEY NOT NULL,
+	fk_entity integer NOT NULL,
+	family varchar(64) NOT NULL,
+	fk_entity_shared integer NOT NULL,
+	datec datetime,
+	fk_user_creat integer
+) ENGINE=innodb;

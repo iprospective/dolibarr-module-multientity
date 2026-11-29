@@ -73,7 +73,7 @@ require_once '../lib/multientity.lib.php';
 $langs->loadLangs(array("admin", "multientity@multientity"));
 
 // Access control
-if (!$user->admin) {
+if (!$user->admin || !empty($user->entity)) {
 	accessforbidden();
 }
 

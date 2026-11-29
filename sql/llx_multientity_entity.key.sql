@@ -13,11 +13,6 @@
 -- You should have received a copy of the GNU General Public License
 -- along with this program.  If not, see https://www.gnu.org/licenses/.
 
-
--- BEGIN MODULEBUILDER INDEXES
-ALTER TABLE llx_multientity_entity ADD INDEX idx_multientity_entity_fieldobject (fieldobject);
--- END MODULEBUILDER INDEXES
-
---ALTER TABLE llx_multientity_entity ADD UNIQUE INDEX uk_multientity_entity_fieldxy(fieldx, fieldy);
-
---ALTER TABLE llx_multientity_entity ADD CONSTRAINT llx_multientity_entity_fk_field FOREIGN KEY (fk_field) REFERENCES llx_multientity_myotherobject(rowid);
+ALTER TABLE llx_multientity_entity ADD UNIQUE INDEX uk_multientity_entity_label (label);
+ALTER TABLE llx_multientity_entity ADD INDEX idx_multientity_entity_active (active, visible);
+ALTER TABLE llx_multientity_entity ADD CONSTRAINT fk_multientity_entity_referent FOREIGN KEY (fk_entity_referent) REFERENCES llx_multientity_entity (rowid);

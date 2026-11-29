@@ -13,18 +13,19 @@
 -- You should have received a copy of the GNU General Public License
 -- along with this program.  If not, see https://www.gnu.org/licenses/.
 
-
+-- One row per entity. rowid is the entity id used in the entity column of every core table.
 CREATE TABLE llx_multientity_entity(
-	-- BEGIN MODULEBUILDER FIELDS
-	rowid INTEGER AUTO_INCREMENT PRIMARY KEY,
-	entity INTEGER DEFAULT 1 NOT NULL,
-	label VARCHAR(255),
-	qty INTEGER,
-	date_creation DATETIME NOT NULL,
+	rowid integer AUTO_INCREMENT PRIMARY KEY NOT NULL,
+	label varchar(255) NOT NULL,
+	description text,
+	visible tinyint DEFAULT 1 NOT NULL,
+	active tinyint DEFAULT 1 NOT NULL,
+	position smallint DEFAULT 0 NOT NULL,
+	fk_entity_referent integer,
+	options text,
+	datec datetime,
 	tms timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-	fk_user_create INTEGER,
-	fk_user_modif INTEGER,
-	status INTEGER,
-	import_key VARCHAR(14)
-	-- END MODULEBUILDER FIELDS
+	fk_user_creat integer,
+	fk_user_modif integer,
+	import_key varchar(14)
 ) ENGINE=innodb;

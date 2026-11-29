@@ -13,19 +13,7 @@
 -- You should have received a copy of the GNU General Public License
 -- along with this program.  If not, see https://www.gnu.org/licenses/.
 
-
-
--- Table of lines of object Entity (only if the object manages lines)
-CREATE TABLE llx_multientity_entityline(
-	rowid INTEGER AUTO_INCREMENT PRIMARY KEY NOT NULL,
-	fk_entity INTEGER NOT NULL,
-	fk_product INTEGER,
-	description TEXT,
-	qty DOUBLE(24,8) DEFAULT 1 NOT NULL,
-	rang INTEGER DEFAULT 0 NOT NULL,
-	date_creation DATETIME NOT NULL,
-	tms TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-	fk_user_creat INTEGER NOT NULL,
-	fk_user_modif INTEGER,
-	import_key VARCHAR(14)
-) ENGINE=innodb;
+ALTER TABLE llx_multientity_sharing ADD UNIQUE INDEX uk_multientity_sharing (fk_entity, family, fk_entity_shared);
+ALTER TABLE llx_multientity_sharing ADD INDEX idx_multientity_sharing_family (family);
+ALTER TABLE llx_multientity_sharing ADD CONSTRAINT fk_multientity_sharing_entity FOREIGN KEY (fk_entity) REFERENCES llx_multientity_entity (rowid) ON DELETE CASCADE;
+ALTER TABLE llx_multientity_sharing ADD CONSTRAINT fk_multientity_sharing_shared FOREIGN KEY (fk_entity_shared) REFERENCES llx_multientity_entity (rowid) ON DELETE CASCADE;

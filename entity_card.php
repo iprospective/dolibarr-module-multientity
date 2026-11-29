@@ -1,12 +1,10 @@
 <?php
-/* Copyright (C) 2017       Laurent Destailleur     <eldy@users.sourceforge.net>
- * Copyright (C) 2024-2025  Frédéric France         <frederic.france@free.fr>
- * Copyright (C) 2025		Anthony Berton 			<anthony.berton@bb2a.fr>
- * Copyright (C) 2026 iProspective <contact@iprospective.fr>
+/* Copyright (C) 2026 iProspective <contact@iprospective.fr>
+ * Copyright (C) 2024       Frédéric France         <frederic.france@free.fr>
  *
- * This program is free software; you can redistribute it and/or modify
+ * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 3 of the License, or
+ * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -15,38 +13,16 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 /**
- *    \file       multientity/entity_card.php
- *    \ingroup    multientity
- *    \brief      Page to create/edit/view entity
+ * \file    multientity/entity_card.php
+ * \ingroup multientity
+ * \brief   Card of an entity: identity, company information, status, sharings
  */
 
-
-// General defined Options
-//if (! defined('CSRFCHECK_WITH_TOKEN'))     define('CSRFCHECK_WITH_TOKEN', '1');					// Force use of CSRF protection with tokens even for GET
-//if (! defined('MAIN_AUTHENTICATION_MODE')) define('MAIN_AUTHENTICATION_MODE', 'aloginmodule');	// Force authentication handler
-//if (! defined('MAIN_LANG_DEFAULT'))        define('MAIN_LANG_DEFAULT', 'auto');					// Force LANG (language) to a particular value
-//if (! defined('MAIN_SECURITY_FORCECSP'))   define('MAIN_SECURITY_FORCECSP', 'none');				// Disable all Content Security Policies
-//if (! defined('NOBROWSERNOTIF'))     		 define('NOBROWSERNOTIF', '1');					// Disable browser notification
-//if (! defined('NOIPCHECK'))                define('NOIPCHECK', '1');						// Do not check IP defined into conf $dolibarr_main_restrict_ip
-//if (! defined('NOLOGIN'))                  define('NOLOGIN', '1');						// Do not use login - if this page is public (can be called outside logged session). This includes the NOIPCHECK too.
-//if (! defined('NOREQUIREAJAX'))            define('NOREQUIREAJAX', '1');       	  		// Do not load ajax.lib.php library
-//if (! defined('NOREQUIREDB'))              define('NOREQUIREDB', '1');					// Do not create database handler $db
-//if (! defined('NOREQUIREHTML'))            define('NOREQUIREHTML', '1');					// Do not load html.form.class.php
-//if (! defined('NOREQUIREMENU'))            define('NOREQUIREMENU', '1');					// Do not load and show top and left menu
-//if (! defined('NOREQUIRESOC'))             define('NOREQUIRESOC', '1');					// Do not load object $mysoc
-//if (! defined('NOREQUIRETRAN'))            define('NOREQUIRETRAN', '1');					// Do not load object $langs
-//if (! defined('NOREQUIREUSER'))            define('NOREQUIREUSER', '1');					// Do not load object $user
-//if (! defined('NOSCANGETFORINJECTION'))    define('NOSCANGETFORINJECTION', '1');			// Do not check injection attack on GET parameters
-//if (! defined('NOSCANPOSTFORINJECTION'))   define('NOSCANPOSTFORINJECTION', '1');			// Do not check injection attack on POST parameters
-//if (! defined('NOSESSION'))                define('NOSESSION', '1');						// On CLI mode, no need to use web sessions
-//if (! defined('NOSTYLECHECK'))             define('NOSTYLECHECK', '1');					// Do not check style html tag into posted data
-//if (! defined('NOTOKENRENEWAL'))           define('NOTOKENRENEWAL', '1');					// Do not roll the Anti CSRF token (used if MAIN_SECURITY_CSRF_WITH_TOKEN is on)
-
-
+// Load Dolibarr environment
 // Load Dolibarr environment
 $res = 0;
 // Try main.inc.php into web root known defined into CONTEXT_DOCUMENT_ROOT (not always defined)
@@ -75,110 +51,91 @@ if (!$res && file_exists("../main.inc.php")) {
 if (!$res && file_exists("../../main.inc.php")) {
 	$res = @include "../../main.inc.php";
 }
-if (!$res && file_exists("../../../main.inc.php")) {
-	$res = @include "../../../main.inc.php";
-}
 if (!$res) {
 	die("Include of main fails");
 }
+
+// Libraries
+
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.formadmin.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
+dol_include_once('/multientity/class/entity.class.php');
+dol_include_once('/multientity/class/multientitysharing.class.php');
+dol_include_once('/multientity/class/actions_multientity.class.php');
+dol_include_once('/multientity/lib/multientity.lib.php');
+
 /**
- * The main.inc.php has been included so the following variable are now defined:
  * @var Conf $conf
  * @var DoliDB $db
  * @var HookManager $hookmanager
  * @var Translate $langs
  * @var User $user
- * @var Societe $mysoc
  */
-require_once DOL_DOCUMENT_ROOT . '/core/lib/functions.lib.php';
-include_once DOL_DOCUMENT_ROOT.'/core/class/html.formcompany.class.php';
-include_once DOL_DOCUMENT_ROOT.'/core/class/html.formfile.class.php';
-include_once DOL_DOCUMENT_ROOT.'/core/class/html.formprojet.class.php';
-dol_include_once('/multientity/class/entity.class.php');
-dol_include_once('/multientity/lib/multientity_entity.lib.php');
 
-// Load translation files required by the page
-$langs->loadLangs(array("multientity@multientity", "other"));
+$langs->loadLangs(array("admin", "companies", "multientity@multientity"));
 
-// Get parameters
 $id = GETPOSTINT('id');
-$ref = GETPOST('ref', 'alpha');
-$lineid   = GETPOSTINT('lineid');
-//$socid = GETPOSTINT('socid');
-
 $action = GETPOST('action', 'aZ09');
 $confirm = GETPOST('confirm', 'alpha');
-$cancel = GETPOST('cancel');
-$contextpage = GETPOST('contextpage', 'aZ') ? GETPOST('contextpage', 'aZ') : getDolDefaultContextPage(__FILE__); // To manage different context of search
-$backtopage = GETPOST('backtopage', 'alpha');					// if not set, a default page will be used
-$backtopageforcancel = GETPOST('backtopageforcancel', 'alpha');	// if not set, $backtopage will be used
-$optioncss = GETPOST('optioncss', 'aZ'); // Option for the css output (always '' except when 'print')
-$dol_openinpopup = GETPOST('dol_openinpopup', 'aZ09');
+$cancel = GETPOST('cancel', 'alpha');
+$tab = GETPOST('tab', 'aZ09');
+$backtopage = GETPOST('backtopage', 'alpha');
 
-// Initialize a technical objects
-$object = new Entity($db);
+$object = new MultientityEntity($db);
 $extrafields = new ExtraFields($db);
-$diroutputmassaction = $conf->multientity->dir_output.'/temp/massgeneration/'.$user->id;
-$hookmanager->initHooks(array($object->element.'card', 'globalcard')); // Note that conf->hooks_modules contains array
-$soc = null;
-
-// Fetch optionals attributes and labels
 $extrafields->fetch_name_optionals_label($object->table_element);
 
+$hookmanager->initHooks(array('multientityentitycard', 'globalcard'));
 
-$search_array_options = $extrafields->getOptionalsFromPost($object->table_element, '', 'search_');
-
-// Initialize array of search criteria
-$search_all = trim(GETPOST("search_all", 'alpha'));
-$search = array();
-foreach ($object->fields as $key => $val) {
-	if (GETPOST('search_'.$key, 'alpha')) {
-		$search[$key] = GETPOST('search_'.$key, 'alpha');
-	}
+if ($id > 0 && $object->fetch($id) <= 0) {
+	accessforbidden($langs->trans('ErrorRecordNotFound'));
 }
 
-if (empty($action) && empty($id) && empty($ref)) {
-	$action = 'view';
-}
-
-// Load object
-include DOL_DOCUMENT_ROOT.'/core/actions_fetchobject.inc.php'; // Must be 'include', not 'include_once'.
-
-// There is several ways to check permission.
-// Set $enablepermissioncheck to 1 to enable a minimum low level of checks
-$enablepermissioncheck = getDolGlobalInt('MULTIENTITY_ENABLE_PERMISSION_CHECK');
-if ($enablepermissioncheck) {
-	$permissiontoread = $user->hasRight('multientity', 'entity', 'read');
-	$permissiontoadd = $user->hasRight('multientity', 'entity', 'write'); // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
-	$permissiontodelete = $user->hasRight('multientity', 'entity', 'delete') || ($permissiontoadd && isset($object->status) && $object->status == $object::STATUS_DRAFT);
-	$permissionnote = $user->hasRight('multientity', 'entity', 'write'); // Used by the include of actions_setnotes.inc.php
-	$permissiondellink = $user->hasRight('multientity', 'entity', 'write'); // Used by the include of actions_dellink.inc.php
-} else {
-	$permissiontoread = 1;
-	$permissiontoadd = 1; // Used by the include of actions_addupdatedelete.inc.php and actions_lineupdown.inc.php
-	$permissiontodelete = 1;
-	$permissionnote = 1;
-	$permissiondellink = 1;
-}
-$permissiontoedit = $permissiontoadd; // Used by the include of actions_lineupdown.inc.php
-
-$upload_dir = $conf->multientity->multidir_output[isset($object->entity) ? $object->entity : 1].'/entity';
-
-// Security check (enable at least one, the most restrictive one)
-// BEGIN MODULEBUILDER ACCESSPOLICY
-//if ($user->socid > 0) accessforbidden();
-//if ($user->socid > 0) $socid = $user->socid;
-//$isdraft = (isset($object->status) && ($object->status == $object::STATUS_DRAFT) ? 1 : 0);
-//restrictedArea($user, $object->module, $object, $object->table_element, $object->element, 'fk_soc', 'rowid', $isdraft);
-// END MODULEBUILDER ACCESSPOLICY
-if (!isModEnabled($object->module)) {
-	accessforbidden("Module ".$object->module." not enabled");
-}
-if (!$permissiontoread) {
+// Access control: superadmin with the rights of the module
+if (!multientityUserCanManage($user, 'read')) {
 	accessforbidden();
 }
+$permissiontoadd = multientityUserCanManage($user, 'write');
+$permissiontodelete = multientityUserCanManage($user, 'delete');
 
-$error = 0;
+/**
+ * Fill the entity and its company information from the posted form
+ *
+ * @param	MultientityEntity	$object			Entity
+ * @param	ExtraFields			$extrafields	Extra fields
+ * @return	array<string,string>				Company constants to write
+ */
+function multientityEntityFromPost($object, $extrafields)
+{
+	global $db;
+
+	$object->label = GETPOST('label', 'alphanohtml');
+	$object->description = GETPOST('description', 'restricthtml');
+	$object->visible = (GETPOST('visible', 'alpha') ? 1 : 0);
+	$object->position = GETPOSTINT('position');
+	$referent = GETPOSTINT('fk_entity_referent');
+	$object->fk_entity_referent = ($referent > 0 ? $referent : null);
+	$extrafields->setOptionalsFromPost(null, $object);
+
+	$company = array(
+		'MAIN_INFO_SOCIETE_NOM' => GETPOST('MAIN_INFO_SOCIETE_NOM', 'alphanohtml'),
+		'MAIN_INFO_SOCIETE_ADDRESS' => GETPOST('MAIN_INFO_SOCIETE_ADDRESS', 'alphanohtml'),
+		'MAIN_INFO_SOCIETE_ZIP' => GETPOST('MAIN_INFO_SOCIETE_ZIP', 'alphanohtml'),
+		'MAIN_INFO_SOCIETE_TOWN' => GETPOST('MAIN_INFO_SOCIETE_TOWN', 'alphanohtml'),
+		'MAIN_MONNAIE' => GETPOST('MAIN_MONNAIE', 'aZ09'),
+		'MAIN_LANG_DEFAULT' => GETPOST('MAIN_LANG_DEFAULT', 'aZ09'),
+		'MAIN_INFO_SOCIETE_COUNTRY' => '',
+	);
+	$countryid = GETPOSTINT('country_id');
+	if ($countryid > 0) {
+		$tmp = getCountry($countryid, 'all');
+		if (is_array($tmp)) {
+			$company['MAIN_INFO_SOCIETE_COUNTRY'] = $countryid.':'.$tmp['code'].':'.$tmp['label'];
+		}
+	}
+	return $company;
+}
 
 
 /*
@@ -186,649 +143,291 @@ $error = 0;
  */
 
 $parameters = array();
-$reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action); // Note that $action and $object may have been modified by some hooks
+$reshook = $hookmanager->executeHooks('doActions', $parameters, $object, $action);
 if ($reshook < 0) {
 	setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
 }
 
 if (empty($reshook)) {
-	$backurlforlist = dol_buildpath('/multientity/entity_list.php', 1);
-
-	if (empty($backtopage) || ($cancel && empty($id))) {
-		if (empty($backtopage) || ($cancel && strpos($backtopage, '__ID__'))) {
-			if (empty($id) && (($action != 'add' && $action != 'create') || $cancel)) {
-				$backtopage = $backurlforlist;
-			} else {
-				$backtopage = dol_buildpath('/multientity/entity_card.php', 1).'?id='.((!empty($id) && $id > 0) ? $id : '__ID__');
-			}
-		}
+	if ($cancel) {
+		$action = '';
 	}
 
-	$triggermodname = $object->TRIGGER_PREFIX.'_MODIFY'; // Name of trigger action code to execute when we modify record. Used in actions_addupdatedelete.inc.php
-
-	// Actions cancel, add, update, update_extras, confirm_validate, confirm_delete, confirm_deleteline, confirm_clone, confirm_close, confirm_setdraft, confirm_reopen
-	include DOL_DOCUMENT_ROOT.'/core/actions_addupdatedelete.inc.php';
-
-	// Actions when linking object each other
-	include DOL_DOCUMENT_ROOT.'/core/actions_dellink.inc.php';
-
-	// Actions when printing a doc from card
-	include DOL_DOCUMENT_ROOT.'/core/actions_printing.inc.php';
-
-	//BEGIN MODULEBUILDER LINES
-	// Action to move up and down lines of object
-	include DOL_DOCUMENT_ROOT.'/core/actions_lineupdown.inc.php';
-
-	// Actions to add or update a line of object
-	if (($action == 'addline' || $action == 'updateline') && $permissiontoadd) {
-		$linedesc = GETPOST('linedesc', 'restricthtml');
-		$lineqty = GETPOST('lineqty', 'alpha');
-		$lineproductid = GETPOSTINT('lineproductid');
-
-		if ($lineqty === '') {
-			setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('Qty')), null, 'errors');
-			$error++;
-		}
-		if (empty($linedesc) && $lineproductid <= 0) {
-			setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('Description')), null, 'errors');
-			$error++;
-		}
-
-		if (!$error) {
-			if ($action == 'addline') { // Test on permission already done
-				$result = $object->addLine($user, $linedesc, (float) price2num($lineqty, 'MS'), $lineproductid);
-			} else {
-				$result = $object->updateLine($user, $lineid, $linedesc, (float) price2num($lineqty, 'MS'), $lineproductid);
+	if ($action == 'add' && $permissiontoadd) {
+		$object->active = 1;
+		$company = multientityEntityFromPost($object, $extrafields);
+		if (trim($company['MAIN_INFO_SOCIETE_NOM']) === '') {
+			setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('CompanyName')), null, 'errors');
+			$action = 'create';
+		} else {
+			$db->begin();
+			$result = $object->create($user);
+			if ($result > 0) {
+				$object->id = $result;
+				$result = $object->setCompanyInfo($company);
 			}
 			if ($result > 0) {
-				header('Location: '.$_SERVER['PHP_SELF'].'?id='.$object->id);
+				$db->commit();
+				setEventMessages($langs->trans('MultientityEntityCreatedActivateModules'), null, 'mesgs');
+				header('Location: '.$_SERVER['PHP_SELF'].'?id='.((int) $object->id));
 				exit;
 			}
-			setEventMessages($langs->trans($object->error), $object->errors, 'errors');
+			$db->rollback();
+			setEventMessages($object->error, $object->errors, 'errors');
+			$action = 'create';
 		}
-		$action = ($action == 'updateline' ? 'editline' : '');
 	}
-	//END MODULEBUILDER LINES
 
-	// Action to build doc
-	include DOL_DOCUMENT_ROOT.'/core/actions_builddoc.inc.php';
-
-	// Other special actions
-	/*
-	if ($action == 'set_thirdparty' && $permissiontoadd) {
-		$object->setValueFrom('fk_soc', GETPOSTINT('fk_soc'), '', null, 'date', '', $user, $triggermodname);
+	if ($action == 'update' && $permissiontoadd && $object->id > 0) {
+		$company = multientityEntityFromPost($object, $extrafields);
+		$db->begin();
+		$result = $object->update($user);
+		if ($result > 0) {
+			$result = $object->setCompanyInfo($company);
+		}
+		if ($result > 0) {
+			$db->commit();
+			header('Location: '.$_SERVER['PHP_SELF'].'?id='.((int) $object->id));
+			exit;
+		}
+		$db->rollback();
+		setEventMessages($object->error, $object->errors, 'errors');
+		$action = 'edit';
 	}
-	if ($action == 'classin' && $permissiontoadd) {
-		$object->setProject(GETPOSTINT('projectid'));
-	}
-	*/
 
-	// BEGIN MODULEBUILDER ACTION SENDMAIL
-	// Actions to send emails
-	$triggersendname = 'MULTIENTITY_ENTITY_SENTBYMAIL';
-	$autocopy = 'MAIN_MAIL_AUTOCOPY_ENTITY_TO';
-	$trackid = 'entity'.$object->id;
-	include DOL_DOCUMENT_ROOT.'/core/actions_sendmails.inc.php';
-	// END MODULEBUILDER ACTION SENDMAIL
+	if (in_array($action, array('enable', 'disable'), true) && $permissiontoadd && $object->id > 0) {
+		$object->active = ($action == 'enable' ? 1 : 0);
+		if ($action == 'enable') {
+			$object->visible = 1;
+		}
+		if ($object->update($user) > 0) {
+			header('Location: '.$_SERVER['PHP_SELF'].'?id='.((int) $object->id));
+			exit;
+		}
+		setEventMessages($object->error, $object->errors, 'errors');
+		$action = '';
+	}
+
+	if ($action == 'confirm_delete' && $confirm == 'yes' && $permissiontodelete && $object->id > 0) {
+		if (GETPOST('confirmlabel', 'alphanohtml') !== $object->label) {
+			setEventMessages($langs->trans('MultientityTypeLabelToConfirm'), null, 'errors');
+		} elseif ($object->delete($user) > 0) {
+			setEventMessages($langs->trans('RecordDeleted'), null, 'mesgs');
+			header('Location: '.dol_buildpath('/multientity/entity_list.php', 1));
+			exit;
+		} else {
+			setEventMessages($object->error, $object->errors, 'errors');
+		}
+		$action = '';
+	}
+
+	if ($action == 'savesharing' && $permissiontoadd && $object->id > 0) {
+		$db->begin();
+		$error = 0;
+		$keys = array_merge(array_keys(MultientitySharing::$families), array_keys(MultientitySharing::$numberings));
+		foreach ($keys as $key) {
+			$enabledkey = (isset(MultientitySharing::$families[$key]) ? MultientitySharing::isFamilyEnabled($key) : MultientitySharing::isNumberingEnabled($key));
+			if (!$enabledkey) {
+				continue;
+			}
+			$ids = GETPOST('sharing_'.$key, 'array:int');
+			if ($object->setSharing($user, $key, is_array($ids) ? $ids : array()) < 0) {
+				$error++;
+			}
+		}
+		if ($error) {
+			$db->rollback();
+			setEventMessages($object->error, $object->errors, 'errors');
+		} else {
+			$db->commit();
+			setEventMessages($langs->trans('SetupSaved'), null, 'mesgs');
+		}
+		header('Location: '.$_SERVER['PHP_SELF'].'?id='.((int) $object->id).'&tab=sharing');
+		exit;
+	}
 }
-
 
 
 /*
  * View
  */
 
-if ($action != 'create' && ! $object->id) {
-	recordNotFound();
-}
-
 $form = new Form($db);
-$formfile = new FormFile($db);
+$formadmin = new FormAdmin($db);
+$mcobject = new ActionsMultientity($db);
 
-$title = $langs->trans("Entity")." - ".$langs->trans('Card');
-//$title = $object->ref." - ".$langs->trans('Card');
-if ($action == 'create') {
-	$title = $langs->trans("NewObject", $langs->transnoentitiesnoconv("Entity"));
-}
-$help_url = '';
+$title = $langs->trans('MultientityEntity');
+llxHeader('', $title, '', '', 0, 0, '', '', '', 'mod-multientity page-card');
 
-llxHeader('', $title, $help_url, '', 0, 0, '', '', '', 'mod-multientity page-card');
-
-// Example : Adding jquery code
-// print '<script type="text/javascript">
-// jQuery(document).ready(function() {
-// 	function init_myfunc()
-// 	{
-// 		jQuery("#myid").removeAttr(\'disabled\');
-// 		jQuery("#myid").attr(\'disabled\',\'disabled\');
-// 	}
-// 	init_myfunc();
-// 	jQuery("#mybutton").click(function() {
-// 		init_myfunc();
-// 	});
-// });
-// </script>';
-
-// Part to create
-if ($action == 'create') {
-	if (empty($permissiontoadd)) {
-		accessforbidden('NotEnoughPermissions', 0, 1);
+$company = $object->getCompanyInfo();
+if ($action == 'create' || $action == 'edit') {
+	foreach (array_keys($company) as $name) {
+		if (GETPOSTISSET($name)) {
+			$company[$name] = GETPOST($name, 'alphanohtml');
+		}
 	}
+}
+$countryid = 0;
+if (!empty($company['MAIN_INFO_SOCIETE_COUNTRY'])) {
+	$tmp = explode(':', $company['MAIN_INFO_SOCIETE_COUNTRY']);
+	$countryid = (int) $tmp[0];
+}
+if (GETPOSTISSET('country_id')) {
+	$countryid = GETPOSTINT('country_id');
+}
 
-	print load_fiche_titre($title, '', $object->picto);
+if (($action == 'create' && $permissiontoadd) || ($action == 'edit' && $permissiontoadd && $object->id > 0)) {
+	$iscreate = ($action == 'create');
+	print load_fiche_titre($langs->trans($iscreate ? 'MultientityNewEntity' : 'MultientityEntity'), '', 'multicompany');
 
-	print '<form method="POST" action="'.dolBuildUrl($_SERVER["PHP_SELF"]).'">';
+	print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
-	print '<input type="hidden" name="action" value="add">';
-	if ($backtopage) {
-		print '<input type="hidden" name="backtopage" value="'.$backtopage.'">';
-	}
-	if ($backtopageforcancel) {
-		print '<input type="hidden" name="backtopageforcancel" value="'.$backtopageforcancel.'">';
-	}
-	if ($dol_openinpopup) {
-		print '<input type="hidden" name="dol_openinpopup" value="'.$dol_openinpopup.'">';
+	print '<input type="hidden" name="action" value="'.($iscreate ? 'add' : 'update').'">';
+	if (!$iscreate) {
+		print '<input type="hidden" name="id" value="'.((int) $object->id).'">';
+		print dol_get_fiche_head(multientityEntityPrepareHead($object), 'card', $title, 0, 'multicompany');
+	} else {
+		print dol_get_fiche_head(array(), '');
 	}
 
-	print dol_get_fiche_head(array(), '');
+	$label = GETPOSTISSET('label') ? GETPOST('label', 'alphanohtml') : $object->label;
+	$visible = GETPOSTISSET('visible') ? (int) GETPOST('visible', 'alpha') : ($iscreate ? getDolGlobalInt('MULTIENTITY_VISIBLE_BY_DEFAULT', 1) : (int) $object->visible);
+	$exclude = ($object->id > 0 ? array((int) $object->id) : false);
 
-
-	print '<table class="border centpercent tableforfieldcreate">'."\n";
-
-	// Common attributes
-	include DOL_DOCUMENT_ROOT.'/core/tpl/commonfields_add.tpl.php';
-
-	// Other attributes
-	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_add.tpl.php';
-
-	print '</table>'."\n";
-
-	print dol_get_fiche_end();
-
-	print $form->buttonsSaveCancel("Create");
-
-	print '</form>';
-
-	//dol_set_focus('input[name="ref"]');
-}
-
-// Part to edit record
-if ($object->id > 0 && $action == 'edit') {
-	print load_fiche_titre($langs->trans("Entity"), '', $object->picto);
-
-	print '<form method="POST" action="'.dolBuildUrl($_SERVER["PHP_SELF"]).'">';
-	print '<input type="hidden" name="token" value="'.newToken().'">';
-	print '<input type="hidden" name="action" value="update">';
-	print '<input type="hidden" name="id" value="'.$object->id.'">';
-	if ($backtopage) {
-		print '<input type="hidden" name="backtopage" value="'.$backtopage.'">';
+	print '<table class="border centpercent tableforfieldcreate">';
+	print '<tr><td class="titlefieldcreate fieldrequired">'.$langs->trans('Label').'</td><td><input type="text" class="minwidth300" name="label" value="'.dol_escape_htmltag($label).'" autofocus></td></tr>';
+	print '<tr><td class="fieldrequired">'.$langs->trans('CompanyName').'</td><td><input type="text" class="minwidth300" name="MAIN_INFO_SOCIETE_NOM" value="'.dol_escape_htmltag($company['MAIN_INFO_SOCIETE_NOM']).'"></td></tr>';
+	print '<tr><td>'.$langs->trans('Address').'</td><td><textarea name="MAIN_INFO_SOCIETE_ADDRESS" class="quatrevingtpercent" rows="3">'.dol_escape_htmltag($company['MAIN_INFO_SOCIETE_ADDRESS']).'</textarea></td></tr>';
+	print '<tr><td>'.$langs->trans('Zip').' / '.$langs->trans('Town').'</td><td><input type="text" class="maxwidth100" name="MAIN_INFO_SOCIETE_ZIP" value="'.dol_escape_htmltag($company['MAIN_INFO_SOCIETE_ZIP']).'"> <input type="text" class="minwidth200" name="MAIN_INFO_SOCIETE_TOWN" value="'.dol_escape_htmltag($company['MAIN_INFO_SOCIETE_TOWN']).'"></td></tr>';
+	print '<tr><td>'.$langs->trans('Country').'</td><td>'.$form->select_country($countryid, 'country_id').'</td></tr>';
+	print '<tr><td>'.$langs->trans('Currency').'</td><td>'.$form->selectCurrency($company['MAIN_MONNAIE'] ? $company['MAIN_MONNAIE'] : getDolGlobalString('MAIN_MONNAIE'), 'MAIN_MONNAIE').'</td></tr>';
+	print '<tr><td>'.$langs->trans('DefaultLanguage').'</td><td>'.$formadmin->select_language($company['MAIN_LANG_DEFAULT'] ? $company['MAIN_LANG_DEFAULT'] : getDolGlobalString('MAIN_LANG_DEFAULT'), 'MAIN_LANG_DEFAULT', 1).'</td></tr>';
+	print '<tr><td>'.$langs->trans('Description').'</td><td><textarea name="description" class="quatrevingtpercent" rows="3">'.dol_escape_htmltag(GETPOSTISSET('description') ? GETPOST('description', 'restricthtml') : (string) $object->description).'</textarea></td></tr>';
+	if ((int) $object->id !== 1) {
+		print '<tr><td>'.$langs->trans('MultientityVisible').'</td><td><input type="checkbox" name="visible" value="1"'.($visible ? ' checked' : '').'></td></tr>';
+	} else {
+		print '<input type="hidden" name="visible" value="1">';
 	}
-	if ($backtopageforcancel) {
-		print '<input type="hidden" name="backtopageforcancel" value="'.$backtopageforcancel.'">';
-	}
+	print '<tr><td>'.$langs->trans('Position').'</td><td><input type="text" class="maxwidth50" name="position" value="'.((int) (GETPOSTISSET('position') ? GETPOSTINT('position') : $object->position)).'"></td></tr>';
+	print '<tr><td>'.$form->textwithpicto($langs->trans('MultientityReferent'), $langs->trans('MultientityReferentHelp')).'</td><td>'.$mcobject->select_entities((int) (GETPOSTISSET('fk_entity_referent') ? GETPOSTINT('fk_entity_referent') : $object->fk_entity_referent), 'fk_entity_referent', '', false, $exclude, true).'</td></tr>';
 
-	print dol_get_fiche_head();
-
-	print '<table class="border centpercent tableforfieldedit">'."\n";
-
-	// Common attributes
-	include DOL_DOCUMENT_ROOT.'/core/tpl/commonfields_edit.tpl.php';
-
-	// Other attributes
-	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_edit.tpl.php';
-
-	print '</table>';
-
-	print dol_get_fiche_end();
-
-	print $form->buttonsSaveCancel();
-
-	print '</form>';
-}
-
-// Part to show record
-if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'create'))) {
-	$formconfirm = '';
-
-	// BEGIN MODULEBUILDER ACTION DELETE
-	// Confirmation to delete (using preloaded confirm popup)
-	if ($action == 'delete' || ($conf->use_javascript_ajax && empty($conf->dol_use_jmobile))) {
-		$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id, $langs->trans('DeleteEntity'), $langs->trans('ConfirmDeleteObject'), 'confirm_delete', '', 0, 'action-delete');
-	}
-	// END MODULEBUILDER ACTION DELETE
-	//BEGIN MODULEBUILDER LINES
-	// Confirmation to delete line
-	if ($action == 'deleteline' || $action == 'ask_deleteline') {
-		$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id.'&lineid='.$lineid, $langs->trans('DeleteLine'), $langs->trans('ConfirmDeleteLine'), 'confirm_deleteline', '', 0, 1);
-	}
-	//END MODULEBUILDER LINES
-
-	// BEGIN MODULEBUILDER ACTION CLONE
-	// Clone confirmation
-	if ($action == 'clone') {
-		// Create an array for form
-		$formquestion = array();
-		$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id, $langs->trans('ToClone'), $langs->trans('ConfirmCloneAsk', $object->ref), 'confirm_clone', $formquestion, 'yes', 1);
-	}
-	// END MODULEBUILDER ACTION CLONE
-
-	// Confirmation of action xxxx (You can use it for xxx = 'close', xxx = 'reopen', ...)
-	// if ($action == 'xxx') {
-	// 	$text = $langs->trans('ConfirmActionXxx', $object->ref);
-	// 	if (isModEnabled('notification')) {
-	// 		require_once DOL_DOCUMENT_ROOT . '/core/class/notify.class.php';
-	// 		$notify = new Notify($db);
-	// 		$text .= '<br>';
-	// 		$text .= $notify->confirmMessage('MULTIENTITY_ENTITY_CLOSE', $object->socid, $object);
-	// 	}
-
-	// 	$formquestion = array();
-
-	// 	$forcecombo=0;
-	// 	if ($conf->browser->name == 'ie') $forcecombo = 1;	// There is a bug in IE10 that make combo inside popup crazy
-	// 	$formquestion = array(
-	// 		// 'text' => $langs->trans("ConfirmClone"),
-	// 		// array('type' => 'checkbox', 'name' => 'clone_content', 'label' => $langs->trans("CloneMainAttributes"), 'value' => 1),
-	// 		// array('type' => 'checkbox', 'name' => 'update_prices', 'label' => $langs->trans("PuttingPricesUpToDate"), 'value' => 1),
-	// 		// array('type' => 'other',    'name' => 'idwarehouse',   'label' => $langs->trans("SelectWarehouseForStockDecrease"), 'value' => $formproduct->selectWarehouses(GETPOST('idwarehouse')?GETPOST('idwarehouse'):'ifone', 'idwarehouse', '', 1, 0, 0, '', 0, $forcecombo))
-	// 	);
-	// 	$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id, $langs->trans('XXX'), $text, 'confirm_xxx', $formquestion, 0, 1, 220);
-	// }
-
-	// Call Hook formConfirm
-	$parameters = array('formConfirm' => $formconfirm, 'lineid' => $lineid);
-	$reshook = $hookmanager->executeHooks('formConfirm', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
+	$parameters = array();
+	$reshook = $hookmanager->executeHooks('formObjectOptions', $parameters, $object, $action);
+	print $hookmanager->resPrint;
 	if (empty($reshook)) {
-		$formconfirm .= $hookmanager->resPrint;
-	} elseif ($reshook > 0) {
-		$formconfirm = $hookmanager->resPrint;
+		print $object->showOptionals($extrafields, $iscreate ? 'create' : 'edit');
 	}
-
-	// Print form confirm
-	print $formconfirm;
-
-
-
-	$head = entityPrepareHead($object);
-
-	print dol_get_fiche_head($head, 'card', $langs->trans("Entity"), -1, $object->picto, 0, '', '', 0, '', 1);
-
-
-	// Object card
-	// ------------------------------------------------------------
-
-	$linkback = '<a href="'.dol_buildpath('/multientity/entity_list.php', 1).'?restore_lastsearch_values=1'.(!empty($socid) ? '&socid='.$socid : '').'">'.$langs->trans("BackToList").'</a>';
-
-	$morehtmlref = '<div class="refidno">';
-	/*
-		// Ref customer
-		$morehtmlref .= $form->editfieldkey("RefCustomer", 'ref_client', $object->ref_client, $object, $usercancreate, 'string', '', 0, 1);
-		$morehtmlref .= $form->editfieldval("RefCustomer", 'ref_client', $object->ref_client, $object, $usercancreate, 'string'.(getDolGlobalInt('THIRDPARTY_REF_INPUT_SIZE') ? ':'.getDolGlobalInt('THIRDPARTY_REF_INPUT_SIZE') : ''), '', null, null, '', 1);
-		// Thirdparty
-		$morehtmlref .= '<br>'.$object->thirdparty->getNomUrl(1, 'customer');
-		if (!getDolGlobalInt('MAIN_DISABLE_OTHER_LINK') && $object->thirdparty->id > 0) {
-			$morehtmlref .= ' (<a href="'.DOL_URL_ROOT.'/commande/list.php?socid='.$object->thirdparty->id.'&search_societe='.urlencode($object->thirdparty->name).'">'.$langs->trans("OtherOrders").'</a>)';
-		}
-		// Project
-		if (isModEnabled('project')) {
-			$langs->load("projects");
-			$morehtmlref .= '<br>';
-			if ($permissiontoadd) {
-				$morehtmlref .= img_picto($langs->trans("Project"), 'project', 'class="pictofixedwidth"');
-				if ($action != 'classify') {
-					$morehtmlref .= '<a class="editfielda" href="'.dolBuildUrl($_SERVER['PHP_SELF'], ['action' => 'classify', 'id' => $object->id], true).'">'.img_edit($langs->transnoentitiesnoconv('SetProject')).'</a> ';
-				}
-				$morehtmlref .= $form->form_project($_SERVER['PHP_SELF'].'?id='.$object->id, $object->socid, $object->fk_project, ($action == 'classify' ? 'projectid' : 'none'), 0, 0, 0, 1, '', 'maxwidth300');
-			} else {
-				if (!empty($object->fk_project)) {
-					$proj = new Project($db);
-					$proj->fetch($object->fk_project);
-					$morehtmlref .= $proj->getNomUrl(1);
-					if ($proj->title) {
-						$morehtmlref .= '<span class="opacitymedium"> - '.dol_escape_htmltag($proj->title).'</span>';
-					}
-				}
-			}
-		}
-	*/
-	$morehtmlref .= '</div>';
-
-
-	dol_banner_tab($object, 'ref', $linkback, 1, 'ref', 'ref', $morehtmlref);
-
-	print '<div class="fichecenter">';
-	print '<div class="fichehalfleft">';
-	print '<div class="underbanner clearboth"></div>';
-	print '<table class="border centpercent tableforfield">'."\n";
-
-	// Common attributes
-	//$keyforbreak='fieldkeytoswitchonsecondcolumn';	// We change column just before this field
-	//unset($object->fields['fk_project']);				// Hide field already shown in banner
-	//unset($object->fields['fk_soc']);					// Hide field already shown in banner
-	include DOL_DOCUMENT_ROOT.'/core/tpl/commonfields_view.tpl.php';
-
-	// Other attributes. Fields from hook formObjectOptions and Extrafields.
-	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_view.tpl.php';
-
 	print '</table>';
-	print '</div>';
-	print '</div>';
-
-	print '<div class="clearboth"></div>';
 
 	print dol_get_fiche_end();
+	print $form->buttonsSaveCancel($iscreate ? 'Create' : 'Save');
+	print '</form>';
+} elseif ($object->id > 0) {
+	$head = multientityEntityPrepareHead($object);
+	print dol_get_fiche_head($head, ($tab == 'sharing' ? 'sharing' : 'card'), $title, -1, 'multicompany');
 
-	//BEGIN MODULEBUILDER LINES
-	/*
-	 * Lines
-	 */
-
-	if (!empty($object->table_element_line)) {
-		// Show object lines
-		$result = $object->getLinesArray();
-		if (!is_array($result)) {
-			setEventMessages($object->error, $object->errors, 'errors');
-		}
-
-		$caneditlines = ($object->status == $object::STATUS_DRAFT && $permissiontoadd);
-		$showproduct = (isModEnabled('product') || isModEnabled('service'));
-
-		// Load the products used by the lines with one request
-		$productsoflines = array();
-		if ($showproduct) {
-			$langs->load('products');
-			$listofproductids = array();
-			foreach ($object->lines as $line) {
-				if ($line->fk_product > 0) {
-					$listofproductids[(int) $line->fk_product] = (int) $line->fk_product;
-				}
-			}
-			if (count($listofproductids)) {
-				require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
-				$sql = "SELECT p.rowid, p.ref, p.label, p.fk_product_type, p.entity, p.tosell, p.tobuy";
-				$sql .= " FROM ".$db->prefix()."product as p";
-				$sql .= " WHERE p.rowid IN (".$db->sanitize(implode(',', $listofproductids)).")";
-				$resql = $db->query($sql);
-				if ($resql) {
-					while ($obj = $db->fetch_object($resql)) {
-						$tmpproduct = new Product($db);
-						$tmpproduct->id = (int) $obj->rowid;
-						$tmpproduct->ref = $obj->ref;
-						$tmpproduct->label = $obj->label;
-						$tmpproduct->type = (int) $obj->fk_product_type;
-						$tmpproduct->entity = (int) $obj->entity;
-						$tmpproduct->status = (int) $obj->tosell;
-						$tmpproduct->status_buy = (int) $obj->tobuy;
-						$productsoflines[(int) $obj->rowid] = $tmpproduct;
-					}
-					$db->free($resql);
-				} else {
-					dol_print_error($db);
-				}
-			}
-		}
-
-		if (!empty($object->lines) || $caneditlines) {
-			print '<form name="formlines" id="formlines" action="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'" method="POST">';
-			print '<input type="hidden" name="token" value="'.newToken().'">';
-			print '<input type="hidden" name="action" value="'.($action == 'editline' ? 'updateline' : 'addline').'">';
-			print '<input type="hidden" name="id" value="'.$object->id.'">';
-			if ($action == 'editline') {
-				print '<input type="hidden" name="lineid" value="'.((int) $lineid).'">';
-			}
-
-			if (!empty($conf->use_javascript_ajax) && $caneditlines) {
-				include DOL_DOCUMENT_ROOT.'/core/tpl/ajaxrow.tpl.php';	// To move lines with drag and drop
-			}
-
-			print '<div class="div-table-responsive-no-min">';
-			print '<table id="tablelines" class="noborder noshadow centpercent">';
-
-			// Title of lines
-			print '<tr class="liste_titre nodrag nodrop">';
-			if ($showproduct) {
-				print '<td>'.$langs->trans('Product').'</td>';
-			}
-			print '<td>'.$langs->trans('Description').'</td>';
-			print '<td class="right">'.$langs->trans('Qty').'</td>';
-			if ($caneditlines) {
-				print '<td></td>';
-				print '<td class="linecolmove"></td>';
-			}
-			print '</tr>';
-
-			$nboflines = count($object->lines);
-			$iline = 0;
-			foreach ($object->lines as $line) {
-				print '<tr class="oddeven" id="row-'.((int) $line->id).'">';
-				if ($action == 'editline' && $line->id == $lineid) {
-					// Line in edit mode
-					if ($showproduct) {
-						print '<td>';
-						$form->select_produits((int) $line->fk_product, 'lineproductid', '', getDolGlobalInt('PRODUIT_LIMIT_SIZE'), 0, -1, 2, '', 0, array(), 0, '1', 0, 'minwidth200 maxwidth300');
-						print '</td>';
-					}
-					print '<td><textarea name="linedesc" class="flat centpercent" rows="'.ROWS_2.'">'.dolPrintHTMLForTextArea(GETPOSTISSET('linedesc') ? GETPOST('linedesc', 'restricthtml') : $line->description).'</textarea></td>';
-					print '<td class="right"><input type="text" name="lineqty" class="flat right width50" value="'.dolPrintHTMLForAttribute(GETPOSTISSET('lineqty') ? GETPOST('lineqty', 'alpha') : price($line->qty, 0, '', 0, 0)).'"></td>';
-					print '<td class="center nowraponall">';
-					print '<input type="submit" class="button buttongen button-save marginbottomonly" name="save" value="'.dolPrintHTMLForAttribute($langs->trans('Save')).'"><br>';
-					print '<a class="button buttongen button-cancel" href="'.dolPrintHTMLForAttributeUrl($_SERVER['PHP_SELF'].'?id='.$object->id.'#row-'.$line->id).'">'.$langs->trans('Cancel').'</a>';
-					print '</td>';
-					print '<td class="linecolmove"></td>';
-				} else {
-					if ($showproduct) {
-						print '<td class="tdoverflowmax200">';
-						if ($line->fk_product > 0 && isset($productsoflines[$line->fk_product])) {
-							print $productsoflines[$line->fk_product]->getNomUrl(1);
-						}
-						print '</td>';
-					}
-					print '<td>'.dolPrintHTML($line->description).'</td>';
-					print '<td class="right nowraponall">'.price($line->qty, 0, '', 0, 0).'</td>';	// price() is used only to format the quantity
-					if ($caneditlines) {
-						print '<td class="center nowraponall">';
-						if ($action != 'editline') {
-							print '<a class="editfielda reposition marginrightonly" href="'.dolPrintHTMLForAttributeUrl($_SERVER['PHP_SELF'].'?id='.$object->id.'&action=editline&token='.newToken().'&lineid='.$line->id.'#row-'.$line->id).'">'.img_edit().'</a>';
-							print '<a class="reposition" href="'.dolPrintHTMLForAttributeUrl($_SERVER['PHP_SELF'].'?id='.$object->id.'&action=ask_deleteline&token='.newToken().'&lineid='.$line->id).'">'.img_delete().'</a>';
-						}
-						print '</td>';
-						// Move up and down (replaced by a drag and drop handle by ajaxrow.tpl.php when javascript is on)
-						print '<td class="linecolmove tdlineupdown center nowraponall">';
-						if ($action != 'editline') {
-							if ($iline > 0) {
-								print '<a class="lineupdown reposition" href="'.dolPrintHTMLForAttributeUrl($_SERVER['PHP_SELF'].'?id='.$object->id.'&action=up&token='.newToken().'&rowid='.$line->id).'">'.img_up('default', 0, 'imgupforline').'</a>';
-							}
-							if ($iline < $nboflines - 1) {
-								print '<a class="lineupdown reposition" href="'.dolPrintHTMLForAttributeUrl($_SERVER['PHP_SELF'].'?id='.$object->id.'&action=down&token='.newToken().'&rowid='.$line->id).'">'.img_down('default', 0, 'imgdownforline').'</a>';
-							}
-						}
-						print '</td>';
-					}
-				}
-				print '</tr>';
-				$iline++;
-			}
-
-			// Form to add a new line
-			if ($caneditlines && $action != 'editline') {
-				print '<tr class="liste_titre nodrag nodrop"><td colspan="'.($showproduct ? 5 : 4).'">'.$langs->trans('AddNewLine').'</td></tr>';
-				print '<tr class="oddeven nodrag nodrop">';
-				if ($showproduct) {
-					print '<td>';
-					$form->select_produits(GETPOSTINT('lineproductid'), 'lineproductid', '', getDolGlobalInt('PRODUIT_LIMIT_SIZE'), 0, -1, 2, '', 0, array(), 0, '1', 0, 'minwidth200 maxwidth300');
-					print '</td>';
-				}
-				print '<td><textarea name="linedesc" class="flat centpercent" rows="'.ROWS_2.'">'.dolPrintHTMLForTextArea(GETPOST('linedesc', 'restricthtml')).'</textarea></td>';
-				print '<td class="right"><input type="text" name="lineqty" class="flat right width50" value="'.dolPrintHTMLForAttribute(GETPOSTISSET('lineqty') ? GETPOST('lineqty', 'alpha') : '1').'"></td>';
-				print '<td class="center"><input type="submit" class="button reposition" name="addlinebutton" value="'.dolPrintHTMLForAttribute($langs->trans('Add')).'"></td>';
-				print '<td class="linecolmove"></td>';
-				print '</tr>';
-			}
-
-			print '</table>';
-			print '</div>';
-			print '</form>'."\n";
-		}
+	if ($action == 'delete' && $permissiontodelete) {
+		$formquestion = array(array('type' => 'text', 'name' => 'confirmlabel', 'label' => $langs->trans('MultientityTypeLabelToConfirm'), 'value' => ''));
+		print $form->formconfirm($_SERVER['PHP_SELF'].'?id='.((int) $object->id), $langs->trans('Delete'), $langs->trans('MultientityConfirmDelete', $object->label), 'confirm_delete', $formquestion, 0, 1);
 	}
-	//END MODULEBUILDER LINES
-	// Buttons for actions
 
-	if ($action != 'presend' && $action != 'editline') {
-		print '<div class="tabsAction">'."\n";
+	$linkback = '<a href="'.dol_buildpath('/multientity/entity_list.php', 1).'?restore_lastsearch_values=1">'.$langs->trans("BackToList").'</a>';
+	$object->ref = (string) $object->id;
+	dol_banner_tab($object, 'id', $linkback, 1, 'rowid', 'label', '<div class="refidno">'.dol_escape_htmltag((string) $object->label).'</div>');
+
+	print '<div class="fichecenter"><div class="underbanner clearboth"></div>';
+
+	if ($tab == 'sharing') {
+		$entities = $mcobject->getEntitiesList(false, false, false);
+		unset($entities[(int) $object->id]);
+		$sharings = $object->getSharings();
+
+		if (!getDolGlobalString(MultientitySharing::GLOBAL_CONSTANT)) {
+			print info_admin($langs->trans('MultientitySharingsDisabled'), 0, 0, 'warning');
+		}
+		print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'">';
+		print '<input type="hidden" name="token" value="'.newToken().'">';
+		print '<input type="hidden" name="action" value="savesharing">';
+		print '<input type="hidden" name="id" value="'.((int) $object->id).'">';
+		print '<table class="noborder centpercent">';
+		print '<tr class="liste_titre"><td class="titlefield">'.$langs->trans('MultientitySharingFamily').'</td><td>'.$langs->trans('MultientityEntitiesVisibleHere').'</td></tr>';
+		$nb = 0;
+		foreach (MultientitySharing::$families as $family => $def) {
+			if (!MultientitySharing::isFamilyEnabled($family)) {
+				continue;
+			}
+			$nb++;
+			$selected = (isset($sharings[$family]) ? $sharings[$family] : array());
+			print '<tr class="oddeven"><td>'.$langs->trans('MultientityFamily_'.$family).'</td><td>';
+			print $permissiontoadd ? $form->multiselectarray('sharing_'.$family, $entities, $selected, 0, 0, 'minwidth300') : dol_escape_htmltag(implode(', ', array_intersect_key($entities, array_flip($selected))));
+			print '</td></tr>';
+		}
+		foreach (MultientitySharing::$numberings as $group => $def) {
+			if (!MultientitySharing::isNumberingEnabled($group)) {
+				continue;
+			}
+			$nb++;
+			$selected = (isset($sharings[$group]) ? $sharings[$group] : array());
+			print '<tr class="oddeven"><td>'.$langs->trans('MultientityNumbering_'.$group).'</td><td>';
+			print $permissiontoadd ? $form->multiselectarray('sharing_'.$group, $entities, $selected, 0, 0, 'minwidth300') : dol_escape_htmltag(implode(', ', array_intersect_key($entities, array_flip($selected))));
+			print '</td></tr>';
+		}
+		if (!$nb) {
+			print '<tr class="oddeven"><td colspan="2"><span class="opacitymedium">'.$langs->trans('MultientityNoFamilyEnabled').'</span></td></tr>';
+		}
+		print '</table>';
+		if ($nb && $permissiontoadd) {
+			print $form->buttonsSaveCancel('Save', '');
+		}
+		print '</form>';
+	} else {
+		$referentlabel = '';
+		if (!empty($object->fk_entity_referent) && $mcobject->getInfo((int) $object->fk_entity_referent) > 0) {
+			$referentlabel = $mcobject->label;
+		}
+		$countrylabel = '';
+		if (!empty($company['MAIN_INFO_SOCIETE_COUNTRY'])) {
+			$tmp = explode(':', $company['MAIN_INFO_SOCIETE_COUNTRY']);
+			$countrylabel = (isset($tmp[2]) ? $tmp[2] : '');
+		}
+		print '<table class="border centpercent tableforfield">';
+		print '<tr><td class="titlefield">'.$langs->trans('CompanyName').'</td><td>'.dol_escape_htmltag($company['MAIN_INFO_SOCIETE_NOM']).'</td></tr>';
+		print '<tr><td>'.$langs->trans('Address').'</td><td>'.dol_nl2br(dol_escape_htmltag($company['MAIN_INFO_SOCIETE_ADDRESS'])).'</td></tr>';
+		print '<tr><td>'.$langs->trans('Zip').' / '.$langs->trans('Town').'</td><td>'.dol_escape_htmltag(trim($company['MAIN_INFO_SOCIETE_ZIP'].' '.$company['MAIN_INFO_SOCIETE_TOWN'])).'</td></tr>';
+		print '<tr><td>'.$langs->trans('Country').'</td><td>'.dol_escape_htmltag($countrylabel).'</td></tr>';
+		print '<tr><td>'.$langs->trans('Currency').'</td><td>'.dol_escape_htmltag($company['MAIN_MONNAIE']).'</td></tr>';
+		print '<tr><td>'.$langs->trans('DefaultLanguage').'</td><td>'.dol_escape_htmltag($company['MAIN_LANG_DEFAULT']).'</td></tr>';
+		print '<tr><td>'.$langs->trans('Description').'</td><td>'.dol_nl2br(dol_escape_htmltag((string) $object->description)).'</td></tr>';
+		print '<tr><td>'.$langs->trans('MultientityVisible').'</td><td>'.yn($object->visible).'</td></tr>';
+		print '<tr><td>'.$langs->trans('Position').'</td><td>'.((int) $object->position).'</td></tr>';
+		print '<tr><td>'.$langs->trans('MultientityReferent').'</td><td>'.dol_escape_htmltag($referentlabel).'</td></tr>';
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_view.tpl.php';
+		print '</table>';
+	}
+	print '</div>';
+	print dol_get_fiche_end();
+
+	// Buttons
+	if ($tab != 'sharing') {
+		print '<div class="tabsAction">';
 		$parameters = array();
-		$reshook = $hookmanager->executeHooks('addMoreActionsButtons', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
-		if ($reshook < 0) {
-			setEventMessages($hookmanager->error, $hookmanager->errors, 'errors');
-		}
-
+		$reshook = $hookmanager->executeHooks('addMoreActionsButtons', $parameters, $object, $action);
 		if (empty($reshook)) {
-			// BEGIN MODULEBUILDER ACTION SENDMAIL
-			// Send
-			if (empty($user->socid)) {
-				print dolGetButtonAction('', $langs->trans('SendMail'), 'email', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=presend&token='.newToken().'&mode=init#formmailbeforetitle');
-			}
-			// END MODULEBUILDER ACTION SENDMAIL
-
-			// BEGIN MODULEBUILDER ACTION SETDRAFT
-			// Back to draft
-			if ($object->status == $object::STATUS_VALIDATED) {
-				print dolGetButtonAction('', $langs->trans('SetToDraft'), 'default', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=confirm_setdraft&confirm=yes&token='.newToken(), '', $permissiontoadd);
-			}
-			// END MODULEBUILDER ACTION SETDRAFT
-
-			// Modify
-			print dolGetButtonAction('', $langs->trans('Modify'), 'default', $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=edit&token='.newToken(), '', $permissiontoadd);
-
-			// BEGIN MODULEBUILDER ACTION VALIDATE
-			// Validate
-			if ($object->status == $object::STATUS_DRAFT) {
-				if (empty($object->table_element_line) || (is_array($object->lines) && count($object->lines) > 0)) {
-					print dolGetButtonAction('', $langs->trans('Validate'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=confirm_validate&confirm=yes&token='.newToken(), '', $permissiontoadd);
+			print dolGetButtonAction('', $langs->trans('Modify'), 'default', $_SERVER['PHP_SELF'].'?id='.((int) $object->id).'&action=edit&token='.newToken(), '', $permissiontoadd);
+			if ((int) $object->id !== 1) {
+				if ($object->active) {
+					print dolGetButtonAction('', $langs->trans('Disable'), 'default', $_SERVER['PHP_SELF'].'?id='.((int) $object->id).'&action=disable&token='.newToken(), '', $permissiontoadd && (int) $object->id !== (int) $conf->entity);
 				} else {
-					$langs->load("errors");
-					print dolGetButtonAction($langs->trans("ErrorAddAtLeastOneLineFirst"), $langs->trans("Validate"), 'default', '#', '', 0);
+					print dolGetButtonAction('', $langs->trans('Enable'), 'default', $_SERVER['PHP_SELF'].'?id='.((int) $object->id).'&action=enable&token='.newToken(), '', $permissiontoadd);
+					print dolGetButtonAction('', $langs->trans('Delete'), 'delete', $_SERVER['PHP_SELF'].'?id='.((int) $object->id).'&action=delete&token='.newToken(), '', $permissiontodelete && (int) $object->id !== (int) $conf->entity);
 				}
 			}
-			// END MODULEBUILDER ACTION VALIDATE
-
-			// BEGIN MODULEBUILDER ACTION CLONE
-			// Clone
-			if ($permissiontoadd) {
-				print dolGetButtonAction($langs->trans('ToClone'), $langs->trans('ToClone'), 'clone', $_SERVER['PHP_SELF'].'?id='.$object->id.(!empty($object->socid) ? '&socid='.$object->socid : '').'&action=clone&token='.newToken(), '', $permissiontoadd, array('attr' => array('class' => 'reposition')));
-			}
-			// END MODULEBUILDER ACTION CLONE
-
-			/*
-			// Disable / Enable
-			if ($permissiontoadd) {
-				if ($object->status == $object::STATUS_ENABLED) {
-					print dolGetButtonAction('', $langs->trans('Disable'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=disable&token='.newToken(), '', $permissiontoadd);
-				} else {
-					print dolGetButtonAction('', $langs->trans('Enable'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=enable&token='.newToken(), '', $permissiontoadd);
-				}
-			}
-			*/
-
-			// BEGIN MODULEBUILDER ACTION STATUSCHANGE
-			/* BEGIN COMMENTED STATUSCHANGE
-			// Cancel / Re-Open
-			if ($permissiontoadd) {
-				if ($object->status == $object::STATUS_VALIDATED) {
-					print dolGetButtonAction('', $langs->trans('Cancel'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=confirm_close&confirm=yes&token='.newToken(), '', $permissiontoadd);
-				} elseif ($object->status == $object::STATUS_CANCELED) {
-					print dolGetButtonAction('', $langs->trans('ReOpen'), 'default', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=confirm_reopen&confirm=yes&token='.newToken(), '', $permissiontoadd);
-				}
-			}
-			END COMMENTED STATUSCHANGE */
-			// END MODULEBUILDER ACTION STATUSCHANGE
-
-			// BEGIN MODULEBUILDER ACTION DELETE
-			// Delete (with preloaded confirm popup)
-			$deleteUrl = $_SERVER["PHP_SELF"].'?id='.$object->id.'&action=delete&token='.newToken();
-			$buttonId = 'action-delete-no-ajax';
-			if ($conf->use_javascript_ajax && empty($conf->dol_use_jmobile)) {	// We can use preloaded confirm if not jmobile
-				$buttonId = 'action-delete';
-			}
-			$params = array();
-			print dolGetButtonAction($langs->trans("Delete"), $langs->trans("Delete"), 'delete', $deleteUrl, $buttonId, $permissiontodelete, array('attr' => array('class' => 'reposition')))."\n";
-			// END MODULEBUILDER ACTION DELETE
 		}
-		print '</div>'."\n";
+		print '</div>';
 	}
-
-
-	// BEGIN MODULEBUILDER ACTION SENDMAIL
-	// Select mail models is same action as presend
-	if (GETPOST('modelselected')) {
-		$action = 'presend';
-	}
-	// END MODULEBUILDER ACTION SENDMAIL
-
-	if ($action != 'presend') {
-		print '<div class="fichecenter"><div class="fichehalfleft">';
-		print '<a name="builddoc"></a>'; // ancre
-
-		$includedocgeneration = 0;
-
-		// Documents
-		if ($includedocgeneration) {
-			$objref = dol_sanitizeFileName($object->ref);
-			$relativepath = $objref.'/'.$objref.'.pdf';
-			$filedir = $conf->multientity->dir_output.'/'.$object->element.'/'.$objref;
-			$urlsource = $_SERVER["PHP_SELF"]."?id=".$object->id;
-			$genallowed = $permissiontoread; // If you can read, you can build the PDF to read content
-			$delallowed = $permissiontoadd; // If you can create/edit, you can remove a file on card
-			print $formfile->showdocuments($object->element.'@'.$object->module, $objref, $filedir, $urlsource, $genallowed, $delallowed, $object->model_pdf, 1, 0, 0, 28, 0, '', '', '', $langs->defaultlang);
-		}
-
-		// Show links to link elements
-		$tmparray = $form->showLinkToObjectBlock($object, array(), array('entity'), 1);
-		if (is_array($tmparray)) {
-			$linktoelem = $tmparray['linktoelem'];
-			$htmltoenteralink = $tmparray['htmltoenteralink'];
-			print $htmltoenteralink;
-			$somethingshown = $form->showLinkedObjectBlock($object, $linktoelem);
-		} else {
-			// backward compatibility
-			$somethingshown = $form->showLinkedObjectBlock($object, $tmparray);
-		}
-
-		print '</div><div class="fichehalfright">';
-
-		// BEGIN MODULEBUILDER TAB AGENDA
-		$MAXEVENT = 10;
-
-		$morehtmlcenter = dolGetButtonTitle($langs->trans('SeeAll'), '', 'fa fa-bars imgforviewmode', dol_buildpath('/multientity/entity_agenda.php', 1).'?id='.$object->id);
-
-		$includeeventlist = 0;
-
-		// List of actions on element
-		if ($includeeventlist) {
-			include_once DOL_DOCUMENT_ROOT.'/core/class/html.formactions.class.php';
-			$formactions = new FormActions($db);
-			$somethingshown = $formactions->showactions($object, $object->element.'@'.$object->module, (is_object($object->thirdparty) ? $object->thirdparty->id : 0), 1, '', $MAXEVENT, '', $morehtmlcenter);
-		}
-		// END MODULEBUILDER TAB AGENDA
-
-		print '</div></div>';
-	}
-
-	// BEGIN MODULEBUILDER ACTION SENDMAIL
-	//Select mail models is same action as presend
-	if (GETPOST('modelselected')) {
-		$action = 'presend';
-	}
-
-	// Presend form
-	$modelmail = 'entity';
-	$defaulttopic = 'InformationMessage';
-	$diroutput = $conf->multientity->dir_output.'/'.$object->element;
-	$trackid = 'entity'.$object->id;
-
-	include DOL_DOCUMENT_ROOT.'/core/tpl/card_presend.tpl.php';
-	// END MODULEBUILDER ACTION SENDMAIL
+} else {
+	accessforbidden($langs->trans('ErrorRecordNotFound'));
 }
 
-// End of page
 llxFooter();
 $db->close();
