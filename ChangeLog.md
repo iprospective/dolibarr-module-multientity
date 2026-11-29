@@ -15,4 +15,8 @@ First version of the base of the module (line v18+: Dolibarr 18 and later, PHP 7
 - NEW Rights of the module on the objects of another entity (third parties, contacts, products, proposals), checked on the server for every action.
 - NEW The last superadministrator can't be removed (admin flag, entity, disable, delete).
 - NEW Permissions of the module declared in every entity (at activation and at the creation of an entity).
+- NEW Column and filter "Entity" in the lists of third parties, contacts, products and proposals when their data are shared (sortable, no query per row, filter limited to the shared entities).
+- NEW Entity of the object in the banner of the cards of shared objects, and of users and groups for the superadmin.
+- NEW Linked objects of an entity not visible from the current one are hidden.
+- NEW Options: entity in the exports of shared data, export of the accounting documents of all the accessible entities; the list of entities of a user who is not superadmin is limited to his entities.
 - Requires the core patch `isMultiEntity()` (Dolibarr PR from branch 18.0).

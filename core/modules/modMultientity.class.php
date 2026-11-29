@@ -75,7 +75,20 @@ class modMultientity extends DolibarrModules
 			'css' => array(),
 			'js' => array(),
 			'hooks' => array(
-				'data' => array('mainloginpage', 'passwordforgottenpage', 'main', 'login', 'toprightmenu', 'usercard', 'groupcard', 'userperms', 'userdao', 'userhome', 'userlist', 'thirdpartycard', 'contactcard', 'productcard', 'propalcard'),
+				'data' => array(
+					// Login and session
+					'mainloginpage', 'passwordforgottenpage', 'main', 'login', 'toprightmenu',
+					// Users, groups, rights
+					'usercard', 'groupcard', 'userperms', 'userdao', 'userhome', 'userlist',
+					// Cards of shared objects (rights, banner)
+					'thirdpartycard', 'contactcard', 'productcard', 'propalcard', 'ordercard', 'invoicecard', 'projectcard', 'contractcard',
+					'ticketcard', 'fichintercard', 'interventioncard', 'expeditioncard', 'ordersuppliercard', 'invoicesuppliercard', 'supplier_proposalcard',
+					// Lists with the column Entity
+					'thirdpartylist', 'customerlist', 'prospectlist', 'supplierlist', 'contactlist', 'contactprospectlist', 'contactcustomerlist',
+					'contactsupplierlist', 'contactotherlist', 'productservicelist', 'propallist',
+					// Linked objects
+					'commonobject',
+				),
 				'entity' => '0',
 			),
 			'moduleforexternal' => 0,

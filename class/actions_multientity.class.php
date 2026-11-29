@@ -483,6 +483,11 @@ class ActionsMultientity
 			if (!empty($login) && ($userid <= 0 || $this->checkRight($userid, $id) <= 0)) {
 				continue;
 			}
+			// Without login filter, a user who is not superadmin only gets the entities he can access
+			// (the core uses this list in SQL filters, e.g. export of accounting documents)
+			if (empty($login) && is_object($user) && !empty($user->id) && !self::isSuperAdmin($user) && $this->checkRight((int) $user->id, $id) <= 0) {
+				continue;
+			}
 			$label = $entity['label'];
 			if (!$onlyactive) {
 				if (empty($entity['active'])) {
@@ -1270,6 +1275,9 @@ class ActionsMultientity
 	{
 		global $conf, $user;
 
+		if (!in_array('userdao', self::contextsOf($parameters), true) && !in_array('userhome', self::contextsOf($parameters), true)) {
+			return 0;
+		}
 		if (!MultientityUsers::isTransverse() || (MultientityUsers::isSuperAdmin($user) && (int) $conf->entity === 1)) {
 			return 0;
 		}
@@ -1295,6 +1303,277 @@ class ActionsMultientity
 			&& !(MultientityUsers::isSuperAdmin($user) && (int) $conf->entity === 1)) {
 			$this->resprints = " AND (".MultientityUsers::sqlUsersOfEntity($this->db, (int) $conf->entity).")";
 		}
+		$list = $this->getSharedList($parameters);
+		if ($list !== null) {
+			$filter = $this->getListEntityFilter($list[0]);
+			if ($filter > 0) {
+				$this->resprints .= " AND ".$list[1].".entity = ".((int) $filter);
+			}
+		}
 		return 0;
+	}
+
+
+	/*
+	 * Display (lot L6)
+	 */
+
+	/**
+	 * Lists that get the column "Entity": hook context => array(family, alias of the main table)
+	 *
+	 * @var array<string,array{0:string,1:string}>
+	 */
+	public static $sharedlists = array(
+		'thirdpartylist' => array('thirdparty', 's'),
+		'customerlist' => array('thirdparty', 's'),
+		'prospectlist' => array('thirdparty', 's'),
+		'supplierlist' => array('thirdparty', 's'),
+		'contactlist' => array('thirdparty', 'p'),
+		'contactprospectlist' => array('thirdparty', 'p'),
+		'contactcustomerlist' => array('thirdparty', 'p'),
+		'contactsupplierlist' => array('thirdparty', 'p'),
+		'contactotherlist' => array('thirdparty', 'p'),
+		'productservicelist' => array('product', 'p'),
+		'propallist' => array('proposal', 'p'),
+	);
+
+	/**
+	 * Shared list of the hook call, if its family is shared with at least one other entity
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters of the hook
+	 * @return	array{0:string,1:string}|null		Family and table alias, or null
+	 */
+	public function getSharedList($parameters)
+	{
+		global $conf;
+
+		if ($this->loadedentity != $conf->entity) {
+			$this->setValues($conf);
+		}
+		foreach (self::contextsOf($parameters) as $context) {
+			if (isset(self::$sharedlists[$context]) && !empty($this->sharings[self::$sharedlists[$context][0]])) {
+				return self::$sharedlists[$context];
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Entity filtered in a shared list (only an entity visible for the family)
+	 *
+	 * @param	string	$family		Family
+	 * @return	int					Entity id, 0 if no filter
+	 */
+	public function getListEntityFilter($family)
+	{
+		global $conf;
+
+		if (GETPOST('button_removefilter_x', 'alpha') || GETPOST('button_removefilter.x', 'alpha') || GETPOST('button_removefilter', 'alpha')) {
+			return 0;
+		}
+		$filter = GETPOSTINT('search_multientity');
+		$allowed = (isset($this->entities[$family]) ? array_map('intval', explode(',', $this->entities[$family])) : array((int) $conf->entity));
+		return (in_array($filter, $allowed, true) ? $filter : 0);
+	}
+
+	/**
+	 * Hook printFieldListSelect: entity of each row
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function printFieldListSelect($parameters, &$object, &$action, $hookmanager)
+	{
+		$this->resprints = '';
+		$list = $this->getSharedList($parameters);
+		if ($list !== null) {
+			$this->resprints = ", ".$list[1].".entity as multientity_entity";
+		}
+		return 0;
+	}
+
+	/**
+	 * Hook printFieldListSearchParam: keep the entity filter in the links of the list
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function printFieldListSearchParam($parameters, &$object, &$action, $hookmanager)
+	{
+		$this->resprints = '';
+		$list = $this->getSharedList($parameters);
+		if ($list !== null && ($filter = $this->getListEntityFilter($list[0])) > 0) {
+			$this->resprints = '&search_multientity='.((int) $filter);
+		}
+		return 0;
+	}
+
+	/**
+	 * Hook printFieldListOption: filter on the entity
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function printFieldListOption($parameters, &$object, &$action, $hookmanager)
+	{
+		$this->resprints = '';
+		$list = $this->getSharedList($parameters);
+		if ($list === null) {
+			return 0;
+		}
+		$entities = $this->loadEntities();
+		$options = '<option value="">&nbsp;</option>';
+		$filter = $this->getListEntityFilter($list[0]);
+		foreach (explode(',', $this->entities[$list[0]]) as $id) {
+			$id = (int) $id;
+			$label = (isset($entities[$id]) ? $entities[$id]['label'] : (string) $id);
+			$options .= '<option value="'.$id.'"'.($id === $filter ? ' selected' : '').'>'.dol_escape_htmltag($label).'</option>';
+		}
+		$this->resprints = '<td class="liste_titre center"><select class="flat maxwidth100" name="search_multientity">'.$options.'</select></td>';
+		return 0;
+	}
+
+	/**
+	 * Hook printFieldListTitle: sortable title of the column
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters (param, sortfield, sortorder, totalarray)
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function printFieldListTitle($parameters, &$object, &$action, $hookmanager)
+	{
+		global $langs;
+
+		$this->resprints = '';
+		$list = $this->getSharedList($parameters);
+		if ($list === null) {
+			return 0;
+		}
+		$langs->load('multientity@multientity');
+		$param = (isset($parameters['param']) ? (string) $parameters['param'] : '');
+		$sortfield = (isset($parameters['sortfield']) ? (string) $parameters['sortfield'] : '');
+		$sortorder = (isset($parameters['sortorder']) ? (string) $parameters['sortorder'] : '');
+		$this->resprints = getTitleFieldOfList('MultientityEntity', 0, $_SERVER['PHP_SELF'], $list[1].'.entity', '', $param, '', $sortfield, $sortorder, 'center ');
+		return 0;
+	}
+
+	/**
+	 * Hook printFieldListValue: label of the entity of the row (from the cache: no query per row)
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters (obj, i, totalarray)
+	 * @param	CommonObject|null	$object			Not used
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function printFieldListValue($parameters, &$object, &$action, $hookmanager)
+	{
+		$this->resprints = '';
+		$list = $this->getSharedList($parameters);
+		if ($list === null || empty($parameters['obj']) || !isset($parameters['obj']->multientity_entity)) {
+			return 0;
+		}
+		$entities = $this->loadEntities();
+		$id = (int) $parameters['obj']->multientity_entity;
+		$label = (isset($entities[$id]) ? $entities[$id]['label'] : (string) $id);
+		$this->resprints = '<td class="center tdoverflowmax150" title="'.dol_escape_htmltag($label).'">'.dol_escape_htmltag($label).'</td>';
+		if (empty($parameters['i']) && isset($parameters['totalarray']) && is_array($parameters['totalarray'])) {
+			$parameters['totalarray']['nbfield'] = (isset($parameters['totalarray']['nbfield']) ? $parameters['totalarray']['nbfield'] : 0) + 1;
+		}
+		return 0;
+	}
+
+	/**
+	 * Hook moreHtmlRef: entity of the object in the banner, when its family is shared,
+	 * and entity of a user or a group for the superadmin (not transverse mode)
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject		$object			Object of the card
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0 (added to the banner)
+	 */
+	public function moreHtmlRef($parameters, &$object, &$action, $hookmanager)
+	{
+		global $conf, $langs, $user;
+
+		$this->resprints = '';
+		if (!is_object($object) || empty($object->id) || !isset($object->entity) || empty($object->element)) {
+			return 0;
+		}
+		if ($this->loadedentity != $conf->entity) {
+			$this->setValues($conf);
+		}
+		$show = false;
+		if (in_array($object->element, array('user', 'usergroup'), true)) {
+			$show = (MultientityUsers::isSuperAdmin($user) && !MultientityUsers::isTransverse() && !empty($object->entity));
+		} else {
+			$family = MultientitySharing::getFamilyOfElement($object->element);
+			$show = ($family !== '' && (!empty($this->sharings[$family]) || (int) $object->entity !== (int) $conf->entity));
+		}
+		if (!$show) {
+			return 0;
+		}
+		$langs->load('multientity@multientity');
+		$entities = $this->loadEntities();
+		$id = (int) $object->entity;
+		$label = (isset($entities[$id]) ? $entities[$id]['label'] : (string) $id);
+		$this->resprints = '<div class="refidno multientity-badge">'.img_picto($langs->trans('MultientityEntity'), 'fa-globe', 'class="pictofixedwidth"');
+		$this->resprints .= '<span class="badge badge-secondary" title="'.dol_escape_htmltag($langs->trans('MultientityEntity')).'">'.dol_escape_htmltag($label).'</span></div>';
+		return 0;
+	}
+
+	/**
+	 * Hook showLinkedObjectBlock: hide the linked objects of an entity not visible from the current one
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	CommonObject		$object			Object whose linked objects are shown
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0 (the core shows the filtered list)
+	 */
+	public function showLinkedObjectBlock($parameters, &$object, &$action, $hookmanager)
+	{
+		if (!is_object($object) || empty($object->linkedObjects) || !is_array($object->linkedObjects)) {
+			return 0;
+		}
+		$object->linkedObjects = $this->filterLinkedObjects($object->linkedObjects);
+		return 0;
+	}
+
+	/**
+	 * Remove the objects of an entity not visible from the current one, for their family
+	 *
+	 * @param	array<string,array<int,CommonObject>>	$linkedobjects	Linked objects by type
+	 * @return	array<string,array<int,CommonObject>>					Filtered objects
+	 */
+	public function filterLinkedObjects($linkedobjects)
+	{
+		foreach ($linkedobjects as $type => $objects) {
+			if (!is_array($objects)) {
+				continue;
+			}
+			$allowed = array_map('intval', explode(',', $this->getEntity($type)));
+			foreach ($objects as $key => $linked) {
+				if (is_object($linked) && isset($linked->entity) && !in_array((int) $linked->entity, $allowed, true)) {
+					unset($linkedobjects[$type][$key]);
+				}
+			}
+			if (empty($linkedobjects[$type])) {
+				unset($linkedobjects[$type]);
+			}
+		}
+		return $linkedobjects;
 	}
 }
