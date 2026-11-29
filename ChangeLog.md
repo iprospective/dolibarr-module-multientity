@@ -19,4 +19,8 @@ First version of the base of the module (line v18+: Dolibarr 18 and later, PHP 7
 - NEW Entity of the object in the banner of the cards of shared objects, and of users and groups for the superadmin.
 - NEW Linked objects of an entity not visible from the current one are hidden.
 - NEW Options: entity in the exports of shared data, export of the accounting documents of all the accessible entities; the list of entities of a user who is not superadmin is limited to his entities.
+- NEW Referent entity: its codification setup (customer, supplier, product and member codes, barcodes) applies to the entities that refer to it, without being saved there.
+- NEW Document directories of the shared entities available from the current one (documents of shared objects open).
+- NEW Weighted average price per entity (option, with the sharing of products) and its initialisation from the current price.
+- NEW Change of the entity of a third party (not used) or a contact (not linked to a third party), with its documents.
 - Requires the core patch `isMultiEntity()` (Dolibarr PR from branch 18.0).

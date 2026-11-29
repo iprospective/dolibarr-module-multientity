@@ -540,6 +540,50 @@ class MultientityEntity extends CommonObject
 	}
 
 	/**
+	 * Fill the PMP per entity (llx_product_perentity) from the global PMP, for each product visible from each entity.
+	 * Existing values are never overwritten.
+	 *
+	 * @return	int		Number of rows created, <0 if KO
+	 */
+	public function initPmpPerEntity()
+	{
+		$visible = array();
+		$resql = $this->db->query("SELECT rowid FROM ".$this->db->prefix()."multientity_entity WHERE active = 1");
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+		while ($obj = $this->db->fetch_object($resql)) {
+			$visible[(int) $obj->rowid] = array((int) $obj->rowid);
+		}
+		$resql = $this->db->query("SELECT fk_entity, fk_entity_shared FROM ".$this->db->prefix()."multientity_sharing WHERE family = 'product'");
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return -2;
+		}
+		while ($obj = $this->db->fetch_object($resql)) {
+			if (isset($visible[(int) $obj->fk_entity])) {
+				$visible[(int) $obj->fk_entity][] = (int) $obj->fk_entity_shared;
+			}
+		}
+
+		$nb = 0;
+		foreach ($visible as $entity => $productentities) {
+			$sql = "INSERT INTO ".$this->db->prefix()."product_perentity (fk_product, entity, pmp)";
+			$sql .= " SELECT p.rowid, ".((int) $entity).", p.pmp FROM ".$this->db->prefix()."product as p";
+			$sql .= " WHERE p.entity IN (".$this->db->sanitize(implode(',', array_map('intval', $productentities))).")";
+			$sql .= " AND NOT EXISTS (SELECT 1 FROM ".$this->db->prefix()."product_perentity as pe WHERE pe.fk_product = p.rowid AND pe.entity = ".((int) $entity).")";
+			$resql = $this->db->query($sql);
+			if (!$resql) {
+				$this->error = $this->db->lasterror();
+				return -3;
+			}
+			$nb += (int) $this->db->affected_rows($resql);
+		}
+		return $nb;
+	}
+
+	/**
 	 * Return a link to the entity card
 	 *
 	 * @param	int		$withpicto		Add picto
