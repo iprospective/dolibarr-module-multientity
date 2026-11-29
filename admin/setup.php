@@ -61,6 +61,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once '../lib/multientity.lib.php';
 dol_include_once('/multientity/class/multientitysharing.class.php');
 dol_include_once('/multientity/class/actions_multientity.class.php');
+dol_include_once('/multientity/class/entity.class.php');
 
 /**
  * @var Conf $conf
@@ -96,6 +97,21 @@ $dictmodes = array(MultientitySharing::DICT_MODE_OWN, MultientitySharing::DICT_M
 /*
  * Actions
  */
+
+if ($action == 'initpmp') {
+	$entityobject = new MultientityEntity($db);
+	$db->begin();
+	$nb = $entityobject->initPmpPerEntity();
+	if ($nb < 0) {
+		$db->rollback();
+		setEventMessages($entityobject->error, null, 'errors');
+	} else {
+		$db->commit();
+		setEventMessages($langs->trans('MultientityPmpInitialized', $nb), null, 'mesgs');
+	}
+	header("Location: ".$_SERVER["PHP_SELF"]);
+	exit;
+}
 
 if ($action == 'update') {
 	$error = 0;
@@ -143,6 +159,11 @@ if ($action == 'update') {
 		if (dolibarr_set_const($db, 'MULTIENTITY_DICT_'.strtoupper($code).'_MODE', $mode, 'chaine', 0, '', 0) < 0) {
 			$error++;
 		}
+	}
+	// PMP per entity: only with the sharing of products
+	$pmp = (GETPOST('MULTICOMPANY_PMP_PER_ENTITY_ENABLED', 'alpha') && $enabled['product'] ? '1' : '0');
+	if (dolibarr_set_const($db, 'MULTICOMPANY_PMP_PER_ENTITY_ENABLED', $pmp, 'chaine', 0, '', 0) < 0) {
+		$error++;
 	}
 	$forced = GETPOSTINT('MULTIENTITY_FORCE_ENTITY');
 	if ($forced > 0) {
@@ -235,6 +256,20 @@ foreach (MultientitySharing::$families as $family => $def) {
 }
 print '</table>';
 print '</div><br>';
+
+// PMP per entity (with the sharing of products)
+if (MultientitySharing::isFamilyEnabled('product')) {
+	print '<div class="div-table-responsive-no-min">';
+	print '<table class="noborder centpercent">';
+	print '<tr class="liste_titre"><td>'.$langs->trans("MultientityPmpPerEntity").'</td><td class="center">'.$langs->trans("Enabled").'</td><td class="right"></td></tr>';
+	print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans("MultientityPmpPerEntityLabel"), $langs->trans("MultientityPmpPerEntityHelp")).'</td>';
+	print '<td class="center"><input type="checkbox" name="MULTICOMPANY_PMP_PER_ENTITY_ENABLED" value="1"'.(getDolGlobalString('MULTICOMPANY_PMP_PER_ENTITY_ENABLED') ? ' checked' : '').'></td>';
+	print '<td class="right"><a class="button smallpaddingimp" href="'.$_SERVER["PHP_SELF"].'?action=initpmp&token='.newToken().'">'.$langs->trans("MultientityPmpInit").'</a></td></tr>';
+	print '</table>';
+	print '</div><br>';
+} else {
+	print '<input type="hidden" name="MULTICOMPANY_PMP_PER_ENTITY_ENABLED" value="'.(getDolGlobalString('MULTICOMPANY_PMP_PER_ENTITY_ENABLED') ? '1' : '').'">';
+}
 
 // Numbering groups
 print '<div class="div-table-responsive-no-min">';

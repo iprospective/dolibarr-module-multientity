@@ -250,6 +250,73 @@ class ActionsMultientity
 		$this->db->free($resql);
 
 		$this->computeSharings($current, $shared);
+		$this->applyReferentConstants($conf);
+		$this->setMultiDirs($conf);
+	}
+
+	/**
+	 * Setup of the referent entity for the enabled families, written in $conf->global without saving (one query)
+	 *
+	 * @param	Conf	$conf	Configuration
+	 * @return	void
+	 */
+	public function applyReferentConstants($conf)
+	{
+		if (empty($this->referent)) {
+			return;
+		}
+		$names = array();
+		foreach (MultientitySharing::$referentconstants as $family => $constants) {
+			if (MultientitySharing::isFamilyEnabled($family)) {
+				$names = array_merge($names, $constants);
+			}
+		}
+		if (empty($names)) {
+			return;
+		}
+		foreach ($this->getEntityConstants((int) $this->referent, $names) as $name => $value) {
+			$conf->global->$name = $value;
+		}
+	}
+
+	/**
+	 * Document directories of the shared entities, for the modules of the shared families.
+	 * The path of each module is read from the entry of the current entity; the entry of the current entity is never changed.
+	 *
+	 * @param	Conf	$conf	Configuration
+	 * @return	void
+	 */
+	public function setMultiDirs($conf)
+	{
+		$current = (int) $conf->entity;
+		$root = MultientitySharing::dataRootOf($current);
+		foreach ($this->sharings as $family => $ids) {
+			if ($family === 'referent' || !is_array($ids) || empty(MultientitySharing::$documentdirs[$family])) {
+				continue;
+			}
+			foreach (MultientitySharing::$documentdirs[$family] as $name) {
+				if (empty($conf->$name) || !is_object($conf->$name)) {
+					continue;
+				}
+				foreach (array('multidir_output', 'multidir_temp') as $property) {
+					if (empty($conf->$name->$property) || !is_array($conf->$name->$property) || empty($conf->$name->{$property}[$current])) {
+						continue;
+					}
+					$dir = (string) $conf->$name->{$property}[$current];
+					if (strpos($dir, $root) !== 0) {
+						continue;
+					}
+					$relative = substr($dir, strlen($root));
+					$dirs = $conf->$name->$property;
+					foreach ($ids as $id) {
+						if (!isset($dirs[(int) $id])) {
+							$dirs[(int) $id] = MultientitySharing::dataRootOf((int) $id).$relative;
+						}
+					}
+					$conf->$name->$property = $dirs;
+				}
+			}
+		}
 	}
 
 	/**
@@ -1019,6 +1086,18 @@ class ActionsMultientity
 			return -1;
 		}
 
+		// Change of the entity of a third party or a contact
+		if ($action === 'multientity_confirm_setentity' && GETPOST('confirm', 'alpha') === 'yes'
+			&& (in_array('thirdpartycard', $contexts, true) || in_array('contactcard', $contexts, true))) {
+			$result = $this->changeObjectEntity($object, GETPOSTINT('multientity_target'));
+			$action = '';
+			if ($result < 0) {
+				return -1;
+			}
+			setEventMessages($langs->trans('MultientityEntityChanged'), null, 'mesgs');
+			return 1;
+		}
+
 		// Objects of another entity, visible through a sharing: the rights of the module apply
 		foreach (MultientityUsers::$sharedcontexts as $context => $rightobject) {
 			if (!in_array($context, $contexts, true)) {
@@ -1521,6 +1600,7 @@ class ActionsMultientity
 		} else {
 			$family = MultientitySharing::getFamilyOfElement($object->element);
 			$show = ($family !== '' && (!empty($this->sharings[$family]) || (int) $object->entity !== (int) $conf->entity));
+			$show = ($show || !empty($this->getEntityChangeTargets($object)));
 		}
 		if (!$show) {
 			return 0;
@@ -1530,7 +1610,19 @@ class ActionsMultientity
 		$id = (int) $object->entity;
 		$label = (isset($entities[$id]) ? $entities[$id]['label'] : (string) $id);
 		$this->resprints = '<div class="refidno multientity-badge">'.img_picto($langs->trans('MultientityEntity'), 'fa-globe', 'class="pictofixedwidth"');
-		$this->resprints .= '<span class="badge badge-secondary" title="'.dol_escape_htmltag($langs->trans('MultientityEntity')).'">'.dol_escape_htmltag($label).'</span></div>';
+		$this->resprints .= '<span class="badge badge-secondary" title="'.dol_escape_htmltag($langs->trans('MultientityEntity')).'">'.dol_escape_htmltag($label).'</span>';
+		$targets = $this->getEntityChangeTargets($object);
+		if (!empty($targets)) {
+			$idparam = ($object->element === 'societe' ? 'socid' : 'id');
+			$url = $_SERVER['PHP_SELF'].'?'.$idparam.'='.((int) $object->id);
+			$this->resprints .= ' <a class="editfielda" href="'.$url.'&action=multientity_editentity&token='.newToken().'">'.img_edit($langs->trans('MultientityChangeEntity')).'</a>';
+			if (GETPOST('action', 'aZ09') === 'multientity_editentity') {
+				$form = new Form($this->db);
+				$formquestion = array(array('type' => 'select', 'name' => 'multientity_target', 'label' => $langs->trans('MultientityEntity'), 'values' => $targets, 'default' => ''));
+				$this->resprints .= $form->formconfirm($url, $langs->trans('MultientityChangeEntity'), $langs->trans('MultientityChangeEntityConfirm'), 'multientity_confirm_setentity', $formquestion, 0, 1);
+			}
+		}
+		$this->resprints .= '</div>';
 		return 0;
 	}
 
@@ -1575,5 +1667,109 @@ class ActionsMultientity
 			}
 		}
 		return $linkedobjects;
+	}
+
+
+	/*
+	 * Change of the entity of a third party or a contact (lot L5)
+	 */
+
+	/**
+	 * Entities a third party or a contact can be moved to by the current user
+	 *
+	 * @param	CommonObject	$object		Third party or contact
+	 * @return	array<int,string>			Entity id => label (empty if not allowed)
+	 */
+	public function getEntityChangeTargets($object)
+	{
+		global $user;
+
+		if (!is_object($object) || empty($object->id) || !in_array($object->element, array('societe', 'contact'), true)
+			|| !MultientitySharing::isFamilyEnabled('thirdparty')) {
+			return array();
+		}
+		$right = ($object->element === 'societe' ? 'thirdparty' : 'contact');
+		if (!MultientityUsers::isSuperAdmin($user) && !$user->hasRight('multientity', $right, 'write')) {
+			return array();
+		}
+		if ($object->element === 'contact' && !empty($object->socid)) {
+			return array();
+		}
+		if ($object->element === 'societe' && $object->isObjectUsed((int) $object->id) > 0) {
+			return array();
+		}
+		$targets = $this->getEntitiesList(true, false, true);
+		unset($targets[(int) $object->entity]);
+		return $targets;
+	}
+
+	/**
+	 * Move a third party or a contact to another entity, with its documents
+	 *
+	 * @param	Societe|Contact	$object		Object
+	 * @param	int				$target		Target entity
+	 * @return	int							1 if OK, <0 if KO (errors in $this->errors)
+	 */
+	public function changeObjectEntity($object, $target)
+	{
+		global $langs, $user;
+
+		$langs->load('multientity@multientity');
+		$targets = $this->getEntityChangeTargets($object);
+		if (empty($targets[(int) $target])) {
+			$this->errors[] = $langs->trans('MultientityChangeEntityNotAllowed');
+			return -1;
+		}
+		$issociete = ($object->element === 'societe');
+		$table = ($issociete ? 'societe' : 'socpeople');
+
+		// Customer and supplier codes must stay unique in the target entity
+		if ($issociete) {
+			foreach (array('code_client', 'code_fournisseur') as $field) {
+				if (empty($object->$field)) {
+					continue;
+				}
+				$sql = "SELECT rowid FROM ".$this->db->prefix()."societe WHERE ".$field." = '".$this->db->escape($object->$field)."'";
+				$sql .= " AND entity = ".((int) $target)." AND rowid <> ".((int) $object->id);
+				$resql = $this->db->query($sql);
+				if ($resql && $this->db->num_rows($resql) > 0) {
+					$langs->load('errors');
+					$this->errors[] = $langs->trans($field === 'code_client' ? 'ErrorCustomerCodeAlreadyUsed' : 'ErrorSupplierCodeAlreadyUsed');
+					return -2;
+				}
+			}
+		}
+
+		$old = (int) $object->entity;
+		$this->db->begin();
+		if (!$this->db->query("UPDATE ".$this->db->prefix().$table." SET entity = ".((int) $target)." WHERE rowid = ".((int) $object->id))) {
+			$this->errors[] = $this->db->lasterror();
+			$this->db->rollback();
+			return -3;
+		}
+		$object->entity = (int) $target;
+		if ($object->call_trigger($issociete ? 'COMPANY_MODIFY' : 'CONTACT_MODIFY', $user) < 0) {
+			$this->errors = array_merge($this->errors, (array) $object->errors);
+			$this->db->rollback();
+			$object->entity = $old;
+			return -4;
+		}
+		$this->db->commit();
+
+		// Documents of a third party: DOL_DATA_ROOT[/entity]/societe/<id>
+		if ($issociete) {
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+			$src = MultientitySharing::dataRootOf($old).'/societe/'.((int) $object->id);
+			$dst = MultientitySharing::dataRootOf((int) $target).'/societe/'.((int) $object->id);
+			if (dol_is_dir($src) && !dol_is_dir($dst)) {
+				dol_mkdir(dirname($dst));
+				if (!dol_move_dir($src, $dst, 0)) {
+					dol_syslog(get_class($this)."::changeObjectEntity documents not moved from ".$src." to ".$dst, LOG_WARNING);
+				}
+			}
+		}
+		dol_syslog(get_class($this)."::changeObjectEntity ".$table." ".((int) $object->id)." from entity ".$old." to ".((int) $target), LOG_INFO);
+
+		return 1;
 	}
 }

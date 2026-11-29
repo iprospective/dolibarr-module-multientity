@@ -114,6 +114,61 @@ class MultientitySharing
 	);
 
 	/**
+	 * Setup inherited from the referent entity, per family (codification modules and masks)
+	 *
+	 * @var array<string,string[]>
+	 */
+	public static $referentconstants = array(
+		'thirdparty' => array('SOCIETE_CODECLIENT_ADDON', 'COMPANY_ELEPHANT_MASK_CUSTOMER', 'COMPANY_ELEPHANT_MASK_SUPPLIER',
+			'SOCIETE_IDPROF1_UNIQUE', 'SOCIETE_IDPROF2_UNIQUE', 'SOCIETE_IDPROF3_UNIQUE', 'SOCIETE_IDPROF4_UNIQUE', 'SOCIETE_IDPROF5_UNIQUE', 'SOCIETE_IDPROF6_UNIQUE',
+			'BARCODE_STANDARD_THIRDPARTY_MASK', 'GENBARCODE_BARCODETYPE_THIRDPARTY'),
+		'product' => array('PRODUCT_CODEPRODUCT_ADDON', 'PRODUCT_ELEPHANT_MASK_PRODUCT', 'PRODUCT_ELEPHANT_MASK_SERVICE',
+			'BARCODE_STANDARD_PRODUCT_MASK', 'PRODUIT_DEFAULT_BARCODE_TYPE'),
+		'member' => array('MEMBER_CODEMEMBER_ADDON'),
+	);
+
+	/**
+	 * Configuration objects of the core ($conf-><name>) holding the document directories of a family
+	 *
+	 * @var array<string,string[]>
+	 */
+	public static $documentdirs = array(
+		'thirdparty' => array('societe'),
+		'product' => array('product', 'service'),
+		'stock' => array('stock'),
+		'category' => array('categorie'),
+		'agenda' => array('agenda'),
+		'bankaccount' => array('bank'),
+		'expensereport' => array('expensereport'),
+		'holiday' => array('holiday'),
+		'project' => array('project'),
+		'member' => array('adherent'),
+		'proposal' => array('propal'),
+		'order' => array('commande'),
+		'invoice' => array('facture'),
+		'supplier_proposal' => array('supplier_proposal'),
+		'intervention' => array('ficheinter'),
+		'contract' => array('contrat'),
+		'shipping' => array('expedition', 'reception'),
+		'ticket' => array('ticket'),
+		'knowledgemanagement' => array('knowledgemanagement'),
+		'mrp' => array('mrp', 'bom'),
+		'donation' => array('don'),
+		'resource' => array('resource'),
+	);
+
+	/**
+	 * Data directory of an entity
+	 *
+	 * @param	int		$entity		Entity id
+	 * @return	string				Directory
+	 */
+	public static function dataRootOf($entity)
+	{
+		return DOL_DATA_ROOT.((int) $entity > 1 ? '/'.((int) $entity) : '');
+	}
+
+	/**
 	 * Elements always visible from all entities (entity 0) plus the current one, as the core does without module
 	 *
 	 * @var string[]
