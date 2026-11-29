@@ -97,7 +97,52 @@ header('Cache-Control: max-age=10800, public, must-revalidate');
 
 ?>
 
+/* Multi-entity module. Colors come from the theme (light, dark, eldy, md). */
 
-.myclasscss {
-	/* ... */
+/* Entity badge in the banner of the cards */
+div.refidno.multientity-badge {
+	display: inline-block;
+	margin-top: 2px;
+}
+div.refidno.multientity-badge .badge {
+	vertical-align: middle;
+	font-weight: normal;
+}
+div.refidno.multientity-badge a.editfielda {
+	margin-left: 4px;
+}
+
+/* Entity combo of the login page: same layout as the login and password fields */
+.input-icon-entity {
+	padding-left: 32px !important;
+}
+.tdinputlogin span.fa-globe {
+	position: absolute;
+	margin-left: 10px;
+	margin-top: 9px;
+	opacity: 0.6;
+}
+
+/* Current entity and switch link in the top right menu */
+.login_block_elem.multientity-switch a {
+	text-decoration: none;
+}
+.login_block_elem.multientity-switch .fa-globe {
+	font-size: 1.1em;
+}
+
+/* Entities of the groups of a user (transverse mode) */
+.badge.marginrightonlyshort + a img,
+.badge.marginrightonlyshort + a span {
+	vertical-align: middle;
+}
+
+/* Entity tabs of the permission pages (transverse mode) */
+.multientity-entitytabs {
+	margin: 6px 0 10px 0;
+}
+.multientity-entitytabs .butAction,
+.multientity-entitytabs .butActionRefused {
+	margin-top: 0;
+	margin-bottom: 0;
 }

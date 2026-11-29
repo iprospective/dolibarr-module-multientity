@@ -140,6 +140,20 @@ class ActionsMultientity
 	 */
 	private $entitycache = null;
 
+	/**
+	 * Cache of the users read by checkRight(): id => row (rowid, admin, entity, statut), null if not found
+	 *
+	 * @var array<int,stdClass|null>
+	 */
+	private $usercache = array();
+
+	/**
+	 * Cache of the entities where a user has a group (transverse mode): user id => entity ids
+	 *
+	 * @var array<int,int[]>
+	 */
+	private $usergroupentitiescache = array();
+
 
 	/**
 	 * Constructor. Runs no query.
@@ -199,6 +213,8 @@ class ActionsMultientity
 	{
 		$this->entitycache = null;
 		$this->loadedentity = 0;
+		$this->usercache = array();
+		$this->usergroupentitiescache = array();
 	}
 
 	/**
@@ -662,9 +678,19 @@ class ActionsMultientity
 			return -1;
 		}
 
-		$sql = "SELECT rowid, admin, entity, statut FROM ".$this->db->prefix()."user WHERE rowid = ".((int) $userid);
-		$resql = $this->db->query($sql);
-		$obj = ($resql ? $this->db->fetch_object($resql) : null);
+		global $user;
+
+		$userid = (int) $userid;
+		// The current user is already loaded by the core: no query
+		if (!array_key_exists($userid, $this->usercache) && is_object($user) && (int) $user->id === $userid && isset($user->entity)) {
+			$this->usercache[$userid] = (object) array('rowid' => $userid, 'admin' => (int) $user->admin, 'entity' => (int) $user->entity, 'statut' => (int) (isset($user->status) ? $user->status : $user->statut));
+		}
+		if (!array_key_exists($userid, $this->usercache)) {
+			$sql = "SELECT rowid, admin, entity, statut FROM ".$this->db->prefix()."user WHERE rowid = ".$userid;
+			$resql = $this->db->query($sql);
+			$this->usercache[$userid] = ($resql ? ($this->db->fetch_object($resql) ?: null) : null);
+		}
+		$obj = $this->usercache[$userid];
 		if (!$obj || empty($obj->statut)) {
 			return -2;
 		}
@@ -693,12 +719,20 @@ class ActionsMultientity
 			return ((int) $obj->entity === (int) $entity ? 1 : -2);
 		}
 
-		$sql = "SELECT COUNT(rowid) as nb FROM ".$this->db->prefix()."usergroup_user";
-		$sql .= " WHERE fk_user = ".((int) $obj->rowid)." AND entity = ".((int) $entity);
-		$resql = $this->db->query($sql);
-		$res = ($resql ? $this->db->fetch_object($resql) : null);
+		// One query per user: the entities where he has a group
+		$userid = (int) $obj->rowid;
+		if (!isset($this->usergroupentitiescache[$userid])) {
+			$this->usergroupentitiescache[$userid] = array();
+			$sql = "SELECT DISTINCT entity FROM ".$this->db->prefix()."usergroup_user WHERE fk_user = ".$userid;
+			$resql = $this->db->query($sql);
+			if ($resql) {
+				while ($row = $this->db->fetch_object($resql)) {
+					$this->usergroupentitiescache[$userid][] = (int) $row->entity;
+				}
+			}
+		}
 
-		return (($res && (int) $res->nb > 0) ? 1 : -2);
+		return (in_array((int) $entity, $this->usergroupentitiescache[$userid], true) ? 1 : -2);
 	}
 
 	/**
@@ -1181,6 +1215,7 @@ class ActionsMultientity
 			return -1;
 		}
 		$this->db->commit();
+		$this->clearCache();
 		header('Location: '.$_SERVER['PHP_SELF'].'?id='.((int) $object->id));
 		exit;
 	}
@@ -1238,6 +1273,7 @@ class ActionsMultientity
 			return -1;
 		}
 		$this->db->commit();
+		$this->clearCache();
 		header('Location: '.$_SERVER['PHP_SELF'].'?id='.((int) $object->id));
 		exit;
 	}
@@ -1771,5 +1807,62 @@ class ActionsMultientity
 		dol_syslog(get_class($this)."::changeObjectEntity ".$table." ".((int) $object->id)." from entity ".$old." to ".((int) $target), LOG_INFO);
 
 		return 1;
+	}
+
+
+	/**
+	 * Hook insertExtraHeader: on the permission pages, in transverse mode, one tab per entity.
+	 * A tab switches to its entity (action switchentity with token) and shows the permissions there.
+	 * The core does not print the result of this hook: the hook prints it.
+	 *
+	 * @param	array<string,mixed>	$parameters		Parameters
+	 * @param	User|UserGroup		$object			User or group of the page
+	 * @param	string				$action			Not used
+	 * @param	HookManager			$hookmanager	Hook manager
+	 * @return	int									0
+	 */
+	public function insertExtraHeader($parameters, &$object, &$action, $hookmanager)
+	{
+		global $conf, $langs, $user;
+
+		$this->resprints = '';
+		$contexts = self::contextsOf($parameters);
+		$isuser = in_array('userperms', $contexts, true);
+		if (!MultientityUsers::isTransverse() || (!$isuser && !in_array('groupperms', $contexts, true)) || !is_object($object) || empty($object->id)) {
+			return 0;
+		}
+		$langs->load('multientity@multientity');
+		$accessible = $this->getEntitiesList(true, false, true);
+		if ($isuser) {
+			// Entities where the user of the page has a group
+			$groups = MultientityUsers::getGroupsOfUser($this->db, (int) $object->id);
+			$withgroup = array();
+			foreach ($groups as $group) {
+				foreach ($group['entities'] as $entity) {
+					$withgroup[$entity] = $entity;
+				}
+			}
+			$accessible = array_intersect_key($accessible, $withgroup);
+			if (empty($accessible)) {
+				print info_admin($langs->trans('MultientityUserWithoutGroup'), 0, 0, 'warning');
+				return 0;
+			}
+		}
+		if (count($accessible) < 2 && isset($accessible[(int) $conf->entity])) {
+			return 0;
+		}
+
+		$out = '<div class="multientity-entitytabs">'.$langs->trans('MultientityEntity').' : ';
+		foreach ($accessible as $id => $label) {
+			if ((int) $id === (int) $conf->entity) {
+				$out .= '<span class="butActionRefused classfortooltip" title="'.dol_escape_htmltag($langs->trans('MultientityCurrentEntity')).'">'.dol_escape_htmltag($label).'</span>';
+			} else {
+				$url = $_SERVER['PHP_SELF'].'?id='.((int) $object->id).'&action=switchentity&entity='.((int) $id).'&token='.newToken();
+				$out .= '<a class="butAction" href="'.dol_escape_htmltag($url).'">'.dol_escape_htmltag($label).'</a>';
+			}
+		}
+		$out .= '</div>';
+		print $out;
+		return 0;
 	}
 }

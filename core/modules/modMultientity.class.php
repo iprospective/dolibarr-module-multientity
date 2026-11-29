@@ -72,14 +72,17 @@ class modMultientity extends DolibarrModules
 			'models' => 0,
 			'printing' => 0,
 			'theme' => 0,
-			'css' => array(),
+			'css' => array(
+				'data' => array('/multientity/css/multientity.css.php'),
+				'entity' => '0',
+			),
 			'js' => array(),
 			'hooks' => array(
 				'data' => array(
 					// Login and session
 					'mainloginpage', 'passwordforgottenpage', 'main', 'login', 'toprightmenu',
 					// Users, groups, rights
-					'usercard', 'groupcard', 'userperms', 'userdao', 'userhome', 'userlist',
+					'usercard', 'groupcard', 'userperms', 'groupperms', 'userdao', 'userhome', 'userlist',
 					// Cards of shared objects (rights, banner)
 					'thirdpartycard', 'contactcard', 'productcard', 'propalcard', 'ordercard', 'invoicecard', 'projectcard', 'contractcard',
 					'ticketcard', 'fichintercard', 'interventioncard', 'expeditioncard', 'ordersuppliercard', 'invoicesuppliercard', 'supplier_proposalcard',

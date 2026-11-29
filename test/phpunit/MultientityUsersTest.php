@@ -148,6 +148,37 @@ class MultientityUsersTest extends PHPUnit\Framework\TestCase
 	}
 
 	/**
+	 * checkRight() reads each user once per request, and never the current user (L9 cache)
+	 *
+	 * @return	void
+	 */
+	public function testCheckRightCache()
+	{
+		global $db, $user, $mc;
+
+		$mc->clearCache();
+		$entities = array_keys($mc->loadEntities());
+		$real = $mc->db;
+		$counter = new MultientityCountingDb($real);
+		$mc->db = $counter;
+		foreach ($entities as $id) {
+			$mc->checkRight((int) $user->id, $id);
+		}
+		$this->assertSame(0, $counter->n, 'Current user: no query');
+		$other = new User($db);
+		$other->login = 'metest'.mt_rand(10000, 99999);
+		$other->lastname = 'Test';
+		$mc->db = $real;
+		$this->assertGreaterThan(0, $other->create($user));
+		$mc->db = $counter;
+		foreach ($entities as $id) {
+			$mc->checkRight((int) $other->id, $id);
+		}
+		$mc->db = $real;
+		$this->assertLessThanOrEqual(2, $counter->n, 'Other user: read once (and his groups once)');
+	}
+
+	/**
 	 * Only active entities are accepted from a form
 	 *
 	 * @return void
@@ -156,5 +187,55 @@ class MultientityUsersTest extends PHPUnit\Framework\TestCase
 	{
 		$entities = array(1 => array('active' => 1), 2 => array('active' => 0), 3 => array('active' => 1));
 		$this->assertSame(array(1, 3), MultientityUsers::filterActiveEntities(array('1', 2, '3', '3', 'x', -1, 99), $entities));
+	}
+}
+
+/**
+ * Database wrapper counting the queries
+ */
+class MultientityCountingDb
+{
+	/**
+	 * @var int Number of queries
+	 */
+	public $n = 0;
+
+	/**
+	 * @var DoliDB Real handler
+	 */
+	public $real;
+
+	/**
+	 * Constructor
+	 *
+	 * @param	DoliDB	$real	Real handler
+	 */
+	public function __construct($real)
+	{
+		$this->real = $real;
+	}
+
+	/**
+	 * Count and run a query
+	 *
+	 * @param	string	$sql	Query
+	 * @return	mixed			Result
+	 */
+	public function query($sql)
+	{
+		$this->n++;
+		return $this->real->query($sql);
+	}
+
+	/**
+	 * Other methods of the handler
+	 *
+	 * @param	string		$method		Method
+	 * @param	mixed[]		$args		Arguments
+	 * @return	mixed					Result
+	 */
+	public function __call($method, $args)
+	{
+		return call_user_func_array(array($this->real, $method), $args);
 	}
 }

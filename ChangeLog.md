@@ -23,4 +23,8 @@ First version of the base of the module (line v18+: Dolibarr 18 and later, PHP 7
 - NEW Document directories of the shared entities available from the current one (documents of shared objects open).
 - NEW Weighted average price per entity (option, with the sharing of products) and its initialisation from the current price.
 - NEW Change of the entity of a third party (not used) or a contact (not linked to a third party), with its documents.
+- NEW REST API (read only): GET /multientity/entities (sort, pagination, sqlfilters on the columns of the entities) and GET /multientity/entities/{id}; a user who is not superadmin only gets his entities; 3 queries whatever the number of entities.
+- NEW Transverse mode: entity tabs on the permission pages of users and groups (a tab switches to its entity).
+- NEW Style sheet of the module (entity badge, login combo, top right menu, entity tabs).
+- PERF Access checks cached per request (the current user is never read again): at most 3 queries of the module per page.
 - Requires the core patch `isMultiEntity()` (Dolibarr PR from branch 18.0).
