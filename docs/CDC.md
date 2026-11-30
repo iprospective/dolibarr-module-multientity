@@ -8,10 +8,10 @@ Rédaction du 2026-11-29. Ce cahier des charges détaille, lot par lot, le modul
 |---|---|
 | Référence au module d'origine | `mc:<fichier>:<ligne>` = multicompany 8.0.3 (snapshot Adrien75-lab, commit `efa1ec1`), chemin relatif à la racine du module. |
 | Référence au cœur | `core:<fichier>:<ligne>` = Dolibarr `develop` (v25), commit `1c819c2bba8` du 2026-11-28, chemin relatif à `htdocs/`. `core18:` = branche 18.0 . |
-| Versions du module | **v18+** (Dolibarr 18 à 24 et au-delà, PHP 7.0+) et **v25+** (Dolibarr 25+, PHP 8.1+, `declare(strict_types=1)`, typage). Les specs sont communes ; une divergence est signalée par **[v25+]** ou **[v18+]**. |
+| Versions du module | Une seule ligne (D035, 2026-11-29) : Dolibarr 25+ (develop), PHP 7.2+ (minimum du cœur). Les mentions **[v18+]** restantes sont historiques (ligne abandonnée) ; **[v25+]** vaut pour tout le module. |
 | Nommage | Module `multientity`, classe de hooks `ActionsMultientity`, descripteur `modMultientity`, tables `llx_multientity_*`, constantes internes `MULTIENTITY_*`, droits `multientity->…`. Code, identifiants et commentaires en anglais ; chaînes en `$langs->trans()` avec clés PascalCase, fichier `langs/en_US/multientity.lang` seul (les autres langues via Transifex). |
-| Signatures | Données en notation v25+ (types) ; la v18+ retire les types scalaires de retour et les types nullables si PHP 7.0 l'impose (PHP 7.0 n'a ni `?int` ni `void` : ils apparaissent en 7.1). |
-| Critères d'acceptation | Préfixe `CA-Lx-n`. Chacun est vérifiable par un test PHPUnit (`test/phpunit/`) ou un pas de recette manuel sur une instance à 3 entités (1 = maître, 2 et 3 = filles), sur v18 et sur v25. |
+| Signatures | Compatibles PHP 7.2 (minimum du cœur, D035) : `?int` et `void` permis ; ni propriétés typées (7.4) ni types d'union (8.0). |
+| Critères d'acceptation | Préfixe `CA-Lx-n`. Chacun est vérifiable par un test PHPUnit (`test/phpunit/`) ou un pas de recette manuel sur une instance à 3 entités (1 = maître, 2 et 3 = filles), sur v25. |
 
 ### 0.1 Constats majeurs de l'analyse
 
@@ -100,7 +100,7 @@ Méthodes de hooks : la même classe sert de classe de hooks (convention Dolibar
 
 ### 1.6 Ce que le patch neutre L1 doit couvrir
 
-Le patch est porté de la 18.0 à develop (D026), une PR par branche. Il ne contient **aucune** logique multi-entité : seulement des tests de nom et le chargement de l'objet.
+Le patch vise develop seul (D035 ; D026 prévoyait un portage de la 18.0 à develop, abandonné). Il ne contient **aucune** logique multi-entité : seulement des tests de nom et le chargement de l'objet.
 
 | # | Point | Fichiers v25 | Modification |
 |---|---|---|---|
@@ -123,7 +123,7 @@ Critères d'acceptation du patch :
 - CA-L1-4 : avec `NOREQUIREMC` défini, `$mc` est `null` et `getEntity('societe')` vaut l'entité courante.
 - CA-L1-5 : avec `multientity` actif, un module externe activé dans l'entité 2 crée ses répertoires sous `DOL_DATA_ROOT/2/`.
 - CA-L1-6 : les sélecteurs d'utilisateurs et de groupes, ainsi que les pages de jetons API [v25+], s'affichent sans erreur SQL quand `llx_entity` n'existe pas (si l'option A de P6 est retenue).
-- CA-L1-7 : la PR 18.0 ne touche que les fichiers présents en 18.0 ; chaque PR passe phpstan et les tests du cœur de sa branche.
+- CA-L1-7 : la PR passe phpstan et les tests du cœur de develop.
 
 ## 2. L2 — Socle et entités
 
@@ -134,8 +134,8 @@ Critères d'acceptation du patch :
 | `numero` | à réserver (Q018) | 5000 est le numéro de multicompany, à ne pas réutiliser. |
 | `rights_class` | `multientity` | |
 | `family`, `module_position` | `base`, `'01'` | Visible en tête de la liste des modules. |
-| `need_dolibarr_version` | [v18+] `array(18, 0, -1)` ; [v25+] `array(25, 0, -1)` | En plus : refus d'activation si `function_exists('isMultiEntity')` est faux (cœur non patché), avec un message explicite. |
-| `phpmin` | [v18+] `array(7, 0)` ; [v25+] `array(8, 1)` | |
+| `need_dolibarr_version` | `array(25, 0, -1)` | En plus : refus d'activation si `function_exists('isMultiEntity')` est faux (cœur non patché), avec un message explicite. |
+| `phpmin` | `array(7, 2)` (minimum du cœur, D035) | |
 | `conflictwith` | `array('modMultiCompany')` | Exclusion mutuelle exigée par P3. |
 | `module_parts` | `hooks` (`data` = liste du § 2.2, `entity` = `'0'`), `triggers` = 1, `login` = 1 (§ 3.4), `css` = `array('/multientity/css/multientity.css.php')` | Toutes les parties au niveau entité 0 (actives partout). |
 | `const` | `MULTIENTITY_MAIN_VERSION` (entité 0) | Remplace `MULTICOMPANY_MAIN_VERSION` (`mc:core/modules/modMultiCompany.class.php:148`). |
@@ -552,7 +552,7 @@ Critères d'acceptation :
 - 8.0.3 : `c_paiement` et `c_payment_term` lus dans l'entité 1 sauf si `MULTICOMPANY_<DICT>_SHARING_DISABLED` (`mc:…:2533-2541`, `:2458-2466`) ; l'interface de réglage est désactivée par `if (1==2 && …)` (`mc:admin/options.php:505`) : code mort, alors que l'initialisation d'entité recopie ces dictionnaires dans chaque entité. Incohérence à ne pas reproduire.
 - `multientity` : pour chaque dictionnaire à colonne `entity`, un mode par dictionnaire (`MULTIENTITY_DICT_<CODE>_MODE`) : `own` (entité courante, défaut, = comportement du cœur sans module), `master` (entité 1), `own+master` (`1,<courante>`).
 - Liste initiale : `c_paiement`, `c_payment_term` (parité), puis `c_tva`, `c_ticket_type`, `c_ticket_category`, `c_ticket_severity`, `c_ticket_resolution`, `c_exp_tax_cat`, `c_exp_tax_range`, `c_holiday_types`, `c_socialnetworks`, `c_email_senderprofile` — à confirmer table par table (présence réelle d'une colonne `entity` en v18 et v25).
-- **[v25+]** Hook `loadDictionaryCache` : en mode `own+master`, dédoublonner par `code` en privilégiant la ligne de l'entité courante (sinon un même mode de paiement apparaît deux fois). En v18, ce hook n'existe pas : le mode `own+master` y est indisponible (ou à reporter en v18 dans le patch L1, Q023).
+- **[v25+]** Hook `loadDictionaryCache` : en mode `own+master`, dédoublonner par `code` en privilégiant la ligne de l'entité courante (sinon un même mode de paiement apparaît deux fois). Le module ne visant que la v25+ (D035), le mode `own+master` est toujours disponible.
 - Les tables de correspondance « dictionnaire → colonnes utilisatrices » de la 8.0.3 (`mc:…:166-208`) ne sont pas utilisées par son code : non reprises.
 
 - CA-L5-10 : en mode `master` pour `c_paiement`, l'entité 2 propose les modes de paiement de l'entité 1.
@@ -689,7 +689,7 @@ Critères d'acceptation :
 - CA-L8-3 : un utilisateur qui avait le droit 5012 a `multientity->thirdparty->write` dans les mêmes entités.
 - CA-L8-4 : relancer la migration ne crée ni doublon ni erreur.
 - CA-L8-5 : une clé d'option inconnue du JSON source se retrouve dans `llx_multientity_entity.options`.
-- CA-L8-6 : protocole testé sur v18 et v25.
+- CA-L8-6 : protocole testé sur v25 (la 18 a aussi été testée avant D035).
 
 ## 8. L9 — API REST, cache et CSS
 
@@ -736,7 +736,9 @@ Critères d'acceptation :
 - PHPDoc complète, phpstan avec `-a dev/build/phpstan/bootstrap_action.php`, PSR-12 avec tabulations.
 - Tests : un fichier PHPUnit par classe (`MultientityEntityTest`, `MultientitySharingTest`, `ActionsMultientityTest` pour `getEntity`/`setEntity`/`checkRight`/`switchEntity`, `MigrationTest`) ; jeu de données à 3 entités créé et détruit par le test.
 
-### 9.2 Différences v18+ / v25+
+### 9.2 Différences v18+ / v25+ (historique)
+
+Sans objet depuis D035 (2026-11-29) : seule la colonne v25+ s'applique ; la règle « PHP 8.1+ et `strict_types` » est remplacée par le minimum du cœur, PHP 7.2.
 
 | Sujet | v18+ | v25+ |
 |---|---|---|
@@ -765,7 +767,7 @@ Questions à trancher en revue, numérotées à la suite de celles du compte-ren
 | Q020 | `core:public/stripe/ipn.php:173` bascule d'entité sans utilisateur : quelles garanties exiger dans `switchEntity()` en contexte public ? | Autoriser seulement sans session ouverte, entité active, et journaliser. |
 | Q021 | Le cœur relit-il bien l'entité déterminée par une fonction de login externe (`$entitytotest` global) en v18 et v25 ? | Test à faire au début de L3 ; sinon point d'accroche à ajouter au patch L1. |
 | Q022 | Droits « partagés » (lecture/écriture/suppression d'un objet d'une autre entité) : rester à la parité (tiers, contacts, produits, propales) ou généraliser à toutes les familles ? | Généraliser par un droit `write` et `delete` par famille, en L4 bis. |
-| Q023 | Porter le hook `loadDictionaryCache` en 18.0 dans le patch L1 (ajout de hook = nouvelle fonction, refusée en principe sur branche stable) ? | Non : mode `own+master` réservé à v25+. |
+| Q023 | Porter le hook `loadDictionaryCache` en 18.0 dans le patch L1 (ajout de hook = nouvelle fonction, refusée en principe sur branche stable) ? | Non : mode `own+master` réservé à v25+. Sans objet depuis D035. |
 | Q024 | Liste des constantes héritées de l'entité référente pour les produits, codes-barres, adhérents. | Liste à établir avec un client qui utilise le référent. |
 | Q025 | Action de masse « changer d'entité » : besoin réel ? | Reprendre seulement si un client l'utilise. |
 | Q026 | API en écriture (création/modification d'entité) : à inclure ? | Hors parité ; à inclure seulement en superadmin si besoin client. |
@@ -780,7 +782,7 @@ Questions à trancher en revue, numérotées à la suite de celles du compte-ren
 | R3 | `getEntity()` mal configuré = fuite de données entre sociétés (sécurité et RGPD). | Données d'une société visibles par une autre. | Règle « élément inconnu = non partagé », tests paramétrés CA-L5-1, revue de sécurité dédiée avant mise en production. |
 | R4 | Filtres `entity` manquants ou faux dans le cœur. | Le module ne peut pas compenser une requête cœur non filtrée. | Lot L7 ; campagne de tests multi-entités ; registre des défauts connus. |
 | R5 | Migration L8 sur base de production. | Perte de partages ou de droits ; ids d'entités désalignés. | Ids conservés, mode vérification, script CLI, sauvegarde obligatoire, rejeu sur copie avant production. |
-| R6 | Divergence v18+ / v25+ (deux branches). | Remontées conflictuelles. | Règle C005 : développer en v18+, remonter, typage v25+ en commits de qualité séparés. |
+| R6 | Divergence v18+ / v25+ (deux branches). *Levé par D035 : une seule ligne.* | Remontées conflictuelles. | Règle C005 : développer en v18+, remonter, typage v25+ en commits de qualité séparés. |
 | R7 | Typage strict v25+ face à un cœur non strict. | `TypeError` en production. | Conversion explicite aux frontières (§ 9.2) ; tests sur v25 avec données réelles. |
 | R8 | Coexistence accidentelle `multicompany` + `multientity`. | Double `$mc`, comportements imprévisibles. | `conflictwith`, choix déterministe dans P3, contrôle à l'activation. |
 | R9 | Performances : `getEntity()` appelé des centaines de fois par page, `getInfo()` par ligne de liste. | Lenteurs (raison du projet). | Précalcul dans `setValues()`, cache de requête, CA-L5-5, CA-L6-2, CA-L9-4. |

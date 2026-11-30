@@ -1,18 +1,17 @@
 # multientity — module Dolibarr de gestion multi-entité
 
-Module en cours de conception : il gérera plusieurs sociétés (entités) sur une seule installation Dolibarr, avec la parité fonctionnelle du module multicompany, compatible à partir de Dolibarr 18.
+Module en cours de conception : il gérera plusieurs sociétés (entités) sur une seule installation Dolibarr, avec la parité fonctionnelle du module multicompany, pour Dolibarr 25 (develop) et les versions suivantes.
 
 Version 0.1.0 en développement : gestion des entités, objet multi-entité `$mc` appelé par le cœur, partages de données entre entités, page de configuration, connexion et bascule d'entité, utilisateurs et mode transverse, droits sur les objets partagés, affichage (colonne Entité des listes, bandeau des fiches, objets liés). Entité référente, documents et PMP par entité, changement d'entité d'un tiers, API REST en lecture, migration depuis multicompany.
 
 ## Versions validées
 
-- Dolibarr 18.0.10 avec le patch `isMultiEntity()`, PHP 7.4 (installation neuve).
-- Dolibarr develop (25) avec le patch, PHP 8.5.
+- Dolibarr develop (25) avec le patch `isMultiEntity()`, PHP 8.5.
 
 ## Prérequis
 
-- Dolibarr 18 ou plus, **avec le patch du cœur `isMultiEntity()`** (PR Dolibarr [#43678](https://github.com/Dolibarr/dolibarr/pull/43678), sur develop ; à appliquer à la main sur les versions antérieures) : sans lui, le cœur ne charge pas l'objet multi-entité du module, et l'activation est refusée.
-- PHP 7.0 ou plus.
+- Dolibarr 25 (develop) ou plus, **avec le patch du cœur `isMultiEntity()`** (PR Dolibarr [#43678](https://github.com/Dolibarr/dolibarr/pull/43678), sur develop, tant qu'elle n'est pas fusionnée) : sans lui, le cœur ne charge pas l'objet multi-entité du module, et l'activation est refusée. Les versions antérieures de Dolibarr ne sont pas prises en charge.
+- PHP 7.2 ou plus (le minimum du cœur).
 - Le module ne peut pas être actif en même temps que multicompany.
 
 ## Installation

@@ -108,11 +108,7 @@ if (empty($user->admin) || !empty($user->entity)) {
 	echo "Error: ".$login." is not a superadmin (admin with entity 0).\n";
 	exit(1);
 }
-if (method_exists($user, 'loadRights')) {
-	$user->loadRights();
-} else {
-	$user->getrights();
-}
+$user->loadRights();
 
 $migration = new MultientityMigration($db);
 if ($run) {
