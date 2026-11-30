@@ -78,15 +78,7 @@ $extrafields = new ExtraFields($db);
 $form = new Form($db);
 
 // List of supported format
-if (method_exists('ExtraFields', 'getListOfTypesLabels')) {
-	$type2label = ExtraFields::getListOfTypesLabels();
-} else {
-	// Dolibarr < 19: static list of the types, labels to translate
-	$type2label = array('');
-	foreach (ExtraFields::$type2label as $key => $val) {
-		$type2label[$key] = $langs->transnoentitiesnoconv($val);
-	}
-}
+$type2label = ExtraFields::getListOfTypesLabels();
 
 $action = GETPOST('action', 'aZ09');
 $attrname = GETPOST('attrname', 'alpha');
@@ -128,16 +120,6 @@ print dol_get_fiche_head($head, 'entity_extrafields', $langs->trans($page_name),
 require DOL_DOCUMENT_ROOT.'/core/tpl/admin_extrafields_view.tpl.php';
 
 print dol_get_fiche_end();
-
-
-// Buttons
-if ((float) DOL_VERSION < 17) {	// On v17+, the "New Attribute" button is included into tpl.  @phpstan-ignore-line
-	if ($action != 'create' && $action != 'edit') {
-		print '<div class="tabsAction">';
-		print '<a class="butAction reposition" href="'.$_SERVER["PHP_SELF"].'?action=create">'.$langs->trans("NewAttribute").'</a>';
-		print "</div>";
-	}
-}
 
 
 /*

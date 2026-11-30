@@ -44,11 +44,6 @@ dol_include_once('/multientity/class/entity.class.php');
 
 if (empty($user->id)) {
 	$user->fetch(1);
-	// loadRights() exists from Dolibarr 19, getrights() before
-	if (method_exists($user, 'loadRights')) {
-		$user->loadRights();
-	} else {
-		$user->getrights();
-	}
+	$user->loadRights();
 }
 $conf->global->MAIN_DISABLE_ALL_MAILS = 1;

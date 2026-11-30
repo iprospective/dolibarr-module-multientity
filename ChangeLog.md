@@ -2,7 +2,7 @@
 
 ## 0.1.0 (in development)
 
-First version of the base of the module (line v18+: Dolibarr 18 and later, PHP 7.0 and later).
+First version of the base of the module, for Dolibarr 25 (develop) and later, PHP 7.2 and later.
 
 - NEW Entities: create, modify, enable/disable, hide, order, delete (master entity and current entity protected), company information written in the entity setup, extrafields, copy of a white list of setup constants and accounting journals at creation.
 - NEW Multi-entity object `$mc` called by the core: `getEntity()` without SQL query, `setEntity()`, `setValues()`, `getInfo()`, `getEntitiesList()`, `select_entities()`, `checkRight()`, `switchEntity()`.
@@ -28,6 +28,7 @@ First version of the base of the module (line v18+: Dolibarr 18 and later, PHP 7
 - NEW Style sheet of the module (entity badge, login combo, top right menu, entity tabs).
 - NEW Migration from multicompany (schema 8.0.3): entities with the same ids, options, referent, sharings (old keys included), extrafields, links user-thirdparty-entity, constants, rights of users and groups; analysis without writing, can be replayed, data of multicompany kept (llx_entity renamed and replaced by a view). Command line script and setup tab.
 - PERF Access checks cached per request (the current user is never read again): at most 3 queries of the module per page.
-- FIX Dolibarr 18: extrafields setup page (list of types), tests (rights loading); only the used module parts are declared (Dolibarr 18 saved a constant for each part set to 0).
-- Validated on Dolibarr 18.0.10 with the core patch, PHP 7.4 (fresh installation), and on Dolibarr develop (25), PHP 8.5: 30 PHPUnit tests and the web scenarios of the login, users, sharings and display.
-- Requires the core patch `isMultiEntity()` (Dolibarr PR from branch 18.0).
+- QUAL Only the used module parts are declared.
+- QUAL Compatibility with Dolibarr 18 dropped: one line of the module, for Dolibarr 25 (develop) and later (rights loaded by `loadRights()`, types of extrafields by `ExtraFields::getListOfTypesLabels()`).
+- Validated on Dolibarr develop (25) with the core patch, PHP 8.5: PHPUnit tests and the web scenarios of the login, users, sharings and display.
+- Requires the core patch `isMultiEntity()` (Dolibarr PR #43678, on develop).

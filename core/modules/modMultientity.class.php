@@ -62,7 +62,7 @@ class modMultientity extends DolibarrModules
 		$this->core_enabled = 1;
 
 		// All parts at entity 0: active in every entity
-		// Only the parts used by the module (Dolibarr 18 saves a constant even for a part set to 0)
+		// Only the parts used by the module
 		$this->module_parts = array(
 			'login' => array('data' => 1, 'entity' => '0'),
 			'css' => array(
@@ -97,9 +97,9 @@ class modMultientity extends DolibarrModules
 		$this->conflictwith = array('modMultiCompany');
 		$this->langfiles = array("multientity@multientity");
 
-		// Line v18+ of the module: Dolibarr 18 and PHP 7.0 at least
-		$this->phpmin = array(7, 0);
-		$this->need_dolibarr_version = array(18, 0, -1);
+		// Dolibarr 25 (develop) with the core function isMultiEntity(); PHP: minimum of the core
+		$this->phpmin = array(7, 2);
+		$this->need_dolibarr_version = array(25, 0, -1);
 		$this->need_javascript_ajax = 0;
 
 		$this->warnings_activation = array();

@@ -776,13 +776,9 @@ class ActionsMultientity
 
 		if (is_object($user) && !empty($user->id)) {
 			$user->clearrights();
-			if (method_exists($user, 'loadRights')) {
-				$user->loadRights();
-			} else {
-				$user->getrights();
-			}
+			$user->loadRights();
 		}
-		if (is_object($mysoc) && method_exists($mysoc, 'setMysoc')) {
+		if (is_object($mysoc)) {
 			$mysoc->setMysoc($conf);
 		}
 

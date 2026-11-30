@@ -15,10 +15,11 @@ Raisons du choix : se libérer de la licence et du coût du module actuel, corri
 | D021 | Module neuf nommé `multientity`, pas une copie du module existant. Les specs fonctionnelles viennent de `github.com/Adrien75-lab/multicompany` ; le fork Dolibarr de Régis Houssin sert seulement à comprendre ce que le cœur doit fournir. |
 | D022 | Correctifs du cœur Dolibarr au strict minimum : la bonne gestion des champs `entity` sur toutes les tables. |
 | D023 | Parité fonctionnelle complète avec multicompany (pas de version réduite). |
-| D027 | Développement sur develop (v25), compatibilité exigée à partir de Dolibarr **v18**. |
+| D027 | Développement sur develop (v25), compatibilité exigée à partir de Dolibarr **v18**. *Remplacée par D035 (2026-11-29) : compatibilité à partir de la v25 seulement.* |
 | D025 / D026 | Le cœur ne doit plus tester le nom `multicompany`. Une fonction neutre `isMultiEntity()` renvoie vrai si l'un des modules multi-entité est activé (`multicompany` ou `multientity`). Ce patch est porté sur chaque branche, de la 18.0 à develop. |
+| D035 | Plus de compatibilité Dolibarr 18 : une seule ligne du module, pour Dolibarr develop (v25) et après, avec le cœur portant `isMultiEntity()` (PR #43678). PHP : minimum du cœur develop (7.2). |
 | D031 | Le code suit les directives agents de Dolibarr v25 (`.agents/AGENTS.md` v2.0, skill `skill-doli-devmodule`, gabarit `modulebuilder`). |
-| D032 *(proposée, à valider en revue)* | Deux versions du module. **v18+** : compatible PHP 7.0+, c'est la base fonctionnelle. **v25+** : dérivée de la v18+ et optimisée PHP (8.1+, `declare(strict_types=1)`, propriétés et retours typés). |
+| D032 *(tranchée par D035 le 2026-11-29 : une seule ligne, Dolibarr 25+, PHP 7.2+ ; texte d'origine ci-après)* | Deux versions du module. **v18+** : compatible PHP 7.0+, c'est la base fonctionnelle. **v25+** : dérivée de la v18+ et optimisée PHP (8.1+, `declare(strict_types=1)`, propriétés et retours typés). |
 
 ## 3. Point de départ : ce que l'on sait
 
@@ -97,20 +98,13 @@ Le PMP (prix moyen pondéré) peut aussi être calculé par entité.
 - Ses propres tables `llx_multientity_*`.
 - Branchement sur le cœur par les hooks existants (`hookGetEntity`, page de connexion, menus, listes, fiches).
 
-**Deux versions du module (D032, proposée) :**
-
-| Branche | Dolibarr | PHP | Rôle |
-|---|---|---|---|
-| v18+ | 18 à 24 (et au-delà) | 7.0+ | Base fonctionnelle : toute fonction et tout correctif y sont développés en premier. |
-| v25+ | 25+ | 8.1+ | Dérivée de la v18+, avec typage strict et syntaxe PHP moderne. |
-
-Règle de travail conseillée (C005) : on développe sur la v18+, puis on remonte vers la v25+. Sur la v25+, l'optimisation PHP passe par des commits de qualité séparés, sans restructurer le code ; sinon chaque remontée tourne au conflit. À noter : Dolibarr v25 n'exige que PHP 7.2, donc la v25+ du module demandera plus que Dolibarr lui-même, et il faudra l'annoncer.
+**Une seule version du module (D035, tranche D032) :** Dolibarr 25 (develop) et après, PHP 7.2 et après (le minimum du cœur). La ligne v18+ envisagée par D032 est abandonnée : la base 18.0 de la PR du cœur venait d'un malentendu.
 
 ## 6. Découpage proposé
 
 | Lot | Contenu |
 |---|---|
-| L1 | API neutre dans le cœur (`isMultiEntity()`, chargement de l'objet), de la 18.0 à develop |
+| L1 | API neutre dans le cœur (`isMultiEntity()`, chargement de l'objet), sur develop |
 | L2 | Socle du module : descripteur, tables, gestion des entités, administration |
 | L3 | Connexion et changement d'entité |
 | L4 | Utilisateurs, droits, mode transverse |
@@ -120,13 +114,13 @@ Règle de travail conseillée (C005) : on développe sur la v18+, puis on remont
 | L8 | Migration depuis multicompany |
 | L9 | API REST, cache, thème |
 
-Chaque lot est livré avec ses tests automatiques (PHPUnit) et un protocole de recette multi-entité, sur v18 et sur v25. Le chiffrage sera fait une fois ce découpage validé.
+Chaque lot est livré avec ses tests automatiques (PHPUnit) et un protocole de recette multi-entité, sur v25. Le chiffrage sera fait une fois ce découpage validé.
 
 ## 7. Questions à trancher en revue
 
 | # | Question |
 |---|---|
-| Q011 | Version PHP du module : réponse proposée par D032 (deux versions, v18+ en PHP 7.0+ et v25+ en PHP 8.1+), à confirmer. |
+| Q011 | Version PHP du module. *Tranchée par D035 : minimum du cœur develop, PHP 7.2.* |
 | Q012 | Valider la définition de la parité complète (§ 3). |
 | Q013 | Le patch du cœur doit-il aussi neutraliser le chargement en dur de l'objet du module et les réglages `MULTICOMPANY_*` ? (Sans cela, `multientity` ne peut pas se brancher.) |
 | — | Upstream : faut-il présenter la démarche à l'équipe Dolibarr avant d'ouvrir les PR `isMultiEntity()` ? Le patch touche 157 fichiers, et l'auteur de multicompany est un mainteneur du cœur. |
@@ -152,7 +146,7 @@ Nouvelles questions à trancher :
 | Q020 | Bascule d'entité sans utilisateur (notification de paiement Stripe) : comportement attendu. |
 | Q021 | Connexion externe (LDAP, SSO, API) : le cœur relit-il l'entité choisie ? |
 | Q022 | Droits « objets partagés » : les étendre à toutes les familles partageables ? |
-| Q023 | Porter le hook `loadDictionaryCache` en 18.0, ou partage des dictionnaires dégradé avant la v25 ? |
+| Q023 | Porter le hook `loadDictionaryCache` en 18.0, ou partage des dictionnaires dégradé avant la v25 ? *Sans objet depuis D035 (v25+ seulement).* |
 | Q024 | Constantes héritées de l'entité référente : lesquelles, avec quelle priorité ? |
 | Q025 | Action de masse « changer d'entité » sur les listes : dans le périmètre ? |
 | Q026 | API REST : lecture seule, ou gestion complète des entités ? |
